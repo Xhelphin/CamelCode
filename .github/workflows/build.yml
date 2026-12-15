@@ -1,16 +1,19 @@
 name: Build
 
-# Builds run only for changes that land on main (e.g. a merged pull request) and for
-# release tags. Development branches are not built; run the workflow by hand from the
-# Actions tab ("Run workflow") if you want bundles for a branch before merging.
+# - Pushes to main (e.g. a merged pull request), v* tags and manual runs ("Run workflow"
+#   in the Actions tab): Linux tests, then Windows, macOS and Linux bundles.
+# - Pushes to development branches (claude/**): Windows bundle only, for quick testing.
+# Other branches are not built.
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "claude/**"]
     tags: ["v*"]
   workflow_dispatch:
 
 jobs:
   test:
+    # Full builds only; development branches go straight to the Windows bundle.
+    if: ${{ !startsWith(github.ref, 'refs/heads/claude/') }}
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
@@ -35,16 +38,12 @@ jobs:
 
   bundle:
     needs: test
+    # Run when the test job passed, or was skipped because this is a development branch.
+    if: ${{ !cancelled() && needs.test.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: windows-latest
-            args: ""
-          - platform: macos-latest
-            args: "--target universal-apple-darwin"
-          - platform: ubuntu-22.04
-            args: ""
+        platform: ${{ fromJSON(startsWith(github.ref, 'refs/heads/claude/') && '["windows-latest"]' || '["windows-latest", "macos-latest", "ubuntu-22.04"]') }}
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
@@ -64,6 +63,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
       - run: npm ci
+      - name: Frontend tests (Windows/macOS)
+        if: matrix.platform != 'ubuntu-22.04'
+        run: npm test
       - name: Rust tests (Windows/macOS)
         if: matrix.platform != 'ubuntu-22.04'
         # Reported but not blocking the bundle: some tests exercise the runner's own Perl.
@@ -75,7 +77,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          args: ${{ matrix.args }}
+          args: ${{ matrix.platform == 'macos-latest' && '--target universal-apple-darwin' || '' }}
           # On a v* tag, create a draft release with the bundles attached.
           tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && 'CamelCode __VERSION__' || '' }}

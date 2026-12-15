@@ -1,0 +1,52 @@
+// Template Toolkit 2 grammar. Text between directives is parsed as HTML through an overlay
+// (see tt/index.ts), exactly like @codemirror/lang-liquid does for Liquid.
+
+@top Template { (Text | Comment | Directive)* }
+
+@external tokens ttTokens from "./tokens" { Text, Comment, DirectiveOpen, DirectiveClose, LineComment }
+
+@skip { space | LineComment } {
+  Directive { DirectiveOpen item* DirectiveClose }
+}
+
+item {
+  Keyword |
+  VariableName |
+  Interpolation |
+  String |
+  Number |
+  Operator |
+  Member |
+  Filter |
+  "(" | ")" | "[" | "]" | "{" | "}" | "," | ";" | "="
+}
+
+Member { "." (PropertyName | Number | Interpolation) }
+Filter { "|" FilterName }
+
+VariableName { identifier }
+PropertyName { identifier }
+FilterName { identifier }
+
+Keyword {
+  @specialize[@name=Keyword]<identifier,
+    "GET" | "CALL" | "SET" | "DEFAULT" | "INSERT" | "INCLUDE" | "PROCESS" | "WRAPPER" | "BLOCK" |
+    "IF" | "UNLESS" | "ELSIF" | "ELSE" | "SWITCH" | "CASE" | "FOREACH" | "FOR" | "WHILE" |
+    "FILTER" | "USE" | "MACRO" | "PERL" | "RAWPERL" | "TRY" | "THROW" | "CATCH" | "FINAL" |
+    "NEXT" | "LAST" | "RETURN" | "STOP" | "CLEAR" | "META" | "TAGS" | "DEBUG" | "END" |
+    "IN" | "AND" | "OR" | "NOT" | "DIV" | "MOD" | "VIEW" | "PLUGIN">
+}
+
+@tokens {
+  space { @whitespace+ }
+  identifier { $[a-zA-Z_] $[a-zA-Z_0-9]* }
+  Interpolation { "$" $[a-zA-Z_] $[a-zA-Z_0-9]* | "${" ![}]* "}" }
+  Number { "-"? @digit+ ("." @digit+)? }
+  String { '"' (!["\\] | "\\" _)* '"' | "'" (!['\\] | "\\" _)* "'" }
+  Operator { "==" | "!=" | "<=" | ">=" | "<" | ">" | "&&" | "||" | "!" | "+" | "-" | "*" | "/" | "%" | "_" | "?" | ":" | "=>" | ".." }
+  "(" ")" "[" "]" "{" "}" "," ";" "=" "." "|"
+  @precedence { Number, Operator }
+  @precedence { Operator, identifier }
+}
+
+@detectDelim

@@ -1,0 +1,99 @@
+//! CamelCode backend: a Tauri application exposing Perl tooling to the web UI.
+pub mod cgi_server;
+pub mod debug;
+pub mod fs;
+pub mod git;
+pub mod lsp;
+pub mod perl;
+pub mod run;
+pub mod search;
+pub mod settings;
+pub mod terminal;
+pub mod tests;
+pub mod util;
+
+#[tauri::command]
+fn app_info() -> serde_json::Value {
+    serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "pathSeparator": std::path::MAIN_SEPARATOR.to_string(),
+    })
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(fs::WatchState::default())
+        .manage(perl::index::IndexState::default())
+        .manage(run::RunState::default())
+        .manage(debug::DebugState::default())
+        .manage(terminal::TermState::default())
+        .manage(cgi_server::ServerState::default())
+        .manage(lsp::LspState::default())
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            fs::fs_read_dir,
+            fs::fs_read_file,
+            fs::fs_write_file,
+            fs::fs_exists,
+            fs::fs_create_dir,
+            fs::fs_rename,
+            fs::fs_delete,
+            fs::fs_list_files,
+            fs::fs_watch,
+            settings::app_paths,
+            settings::settings_load_global,
+            settings::settings_save_global,
+            settings::project_read_json,
+            settings::project_write_json,
+            settings::state_read,
+            settings::state_write,
+            settings::themes_list,
+            settings::plugins_list,
+            settings::plugin_read_file,
+            perl::detect::perl_detect,
+            perl::detect::perl_info,
+            perl::check::perl_check,
+            perl::tidy::perl_tidy,
+            perl::index::index_build,
+            perl::index::index_update_file,
+            perl::index::index_modules,
+            perl::index::index_module_info,
+            perl::index::index_missing_modules,
+            perl::index::index_find_definition,
+            perl::index::index_workspace_symbols,
+            perl::index::index_module_exports,
+            perl::index::perl_outline,
+            run::run_start,
+            run::run_stop,
+            run::run_write_stdin,
+            tests::tests_run,
+            tests::tests_discover,
+            debug::debug_start,
+            debug::debug_request,
+            debug::debug_end,
+            terminal::term_open,
+            terminal::term_write,
+            terminal::term_resize,
+            terminal::term_close,
+            search::search_project,
+            search::replace_in_files,
+            git::git_status,
+            git::git_line_changes,
+            git::git_head_content,
+            git::git_stage,
+            git::git_commit,
+            git::git_log,
+            cgi_server::cgi_server_start,
+            cgi_server::cgi_server_stop,
+            lsp::lsp_start,
+            lsp::lsp_send,
+            lsp::lsp_stop,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running CamelCode");
+}

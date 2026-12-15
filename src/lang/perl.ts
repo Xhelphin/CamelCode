@@ -347,7 +347,7 @@ export const perlStreamParser = {
         stream.skipToEnd();
         return "docComment";
       }
-      if (stream.string.startsWith("#!") && stream.lineStart === 0) {
+      if (stream.string.startsWith("#!")) {
         stream.skipToEnd();
         return "meta";
       }

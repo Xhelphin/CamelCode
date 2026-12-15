@@ -53,7 +53,6 @@ export const ttLanguage = LRLanguage.define({
 });
 
 const OPENERS = /\[%[-+=~]?\s*(?:(?:IF|UNLESS|FOREACH|FOR|WHILE|BLOCK|WRAPPER|SWITCH|TRY|FILTER|MACRO\s+\w+\s+BLOCK|PERL|RAWPERL)\b)/g;
-const CLOSER = /\[%[-+=~]?\s*END\b/g;
 
 /** Fold `[% IF %] ... [% END %]` style blocks. */
 export const ttFolding = foldService.of((state: EditorState, lineStart: number, lineEnd: number) => {

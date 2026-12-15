@@ -1,5 +1,6 @@
 import { useStore } from "../app/store";
 import { gotoLine } from "../editor/manager";
+import { Badge } from "../ui/Icon";
 
 const KIND_LABEL: Record<string, string> = { package: "P", sub: "s", method: "m", constant: "c", variable: "v", attribute: "a", block: "B", macro: "M", wrapper: "W", include: "I", process: "I", element: "#" };
 
@@ -18,7 +19,7 @@ export function Structure() {
       {outline.parents.length > 0 && <div className="structure-meta">extends {outline.parents.join(", ")}</div>}
       {outline.symbols.map((s, i) => (
         <div key={i} className={"structure-row" + (i === current ? " current" : "") + (s.kind === "package" ? " pkg" : "")} onClick={() => gotoLine(s.line)} style={{ paddingLeft: s.kind === "package" ? 8 : 22 }}>
-          <span className={"kind k-" + s.kind}>{KIND_LABEL[s.kind] ?? "•"}</span>
+          <Badge className={"kind k-" + s.kind} text={KIND_LABEL[s.kind] ?? "•"} />
           <span className="sym-name">{s.name}</span>
           {s.detail && <span className="sym-detail">{s.detail}</span>}
           <span className="sym-line">{s.line}</span>

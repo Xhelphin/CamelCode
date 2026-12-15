@@ -304,7 +304,7 @@ function StatusBar() {
   return (
     <div className="statusbar">
       <span className={"status-item perl " + (perl ? "" : "bad")} onClick={() => setState({ dialog: { kind: "settings", data: { section: "Perl" } } })} title={perl?.path ?? perlError ?? ""}>
-        <Icon name="camel" size={14} /> {perl ? `Perl ${perl.version}` : "No Perl configured"}
+        {perl ? `Perl ${perl.version}` : "No Perl configured"}
       </span>
       {indexing ? <span className="status-item muted"><Icon name="refresh" size={12} className="spin" /> Indexing modules…</span> : index && <span className="status-item muted" title={index.inc.join("\n")}>{index.modules.toLocaleString()} modules</span>}
       {debug && debug.status !== "ended" && <span className="status-item debugging"><Icon name="bug" size={12} /> {debug.status === "stopped" ? "Paused" : "Debugging"}</span>}
@@ -334,6 +334,7 @@ function Notifications() {
     <div className="notifications">
       {notes.map((n) => (
         <div key={n.id} className={"toast " + n.kind}>
+          <span className="toast-dot" />
           <span>{n.message}</span>
           {n.actions?.map((a) => <button key={a.label} className="link" onClick={() => { a.run(); dismiss(n.id); }}>{a.label}</button>)}
           <button className="icon-btn tiny" onClick={() => dismiss(n.id)}><Icon name="close" size={10} /></button>

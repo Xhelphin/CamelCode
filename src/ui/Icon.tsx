@@ -57,5 +57,43 @@ export function FileIcon({ name, dir, open }: { name: string; dir?: boolean; ope
   };
   const m = map[ext];
   if (!m) return <Icon name="file" className="fi-file" />;
-  return <span className={"file-badge fb-" + m[1]}>{m[0]}</span>;
+  return <Badge className={"file-badge fb-" + m[1]} text={m[0]} size={8.5} />;
+}
+
+// Where to draw `text` so that its ink (not its line box) is centred in the badge.
+// Fonts put glyphs at different heights inside their line boxes, so CSS centring
+// looks off; measuring the actual glyph bounds gives a true centre.
+const inkCache = new Map<string, { x: number; y: number }>();
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+function inkOrigin(text: string, size: number, family: string) {
+  const key = `${text}|${size}|${family}`;
+  const hit = inkCache.get(key);
+  if (hit) return hit;
+  if (measureCtx === undefined) measureCtx = document.createElement("canvas").getContext("2d");
+  let pos = { x: 8, y: 8 + size * 0.35 };
+  if (measureCtx) {
+    measureCtx.font = `700 ${size}px ${family}`;
+    const m = measureCtx.measureText(text);
+    if (m.actualBoundingBoxAscent || m.actualBoundingBoxDescent) {
+      pos = {
+        x: 8 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2,
+        y: 8 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2,
+      };
+    }
+  }
+  inkCache.set(key, pos);
+  return pos;
+}
+
+/** A 16px coloured badge with one or two characters, optically centred. */
+export function Badge({ text, className, size = 9 }: { text: string; className: string; size?: number }) {
+  const family = getComputedStyle(document.documentElement).getPropertyValue("--ui-font").trim() || "sans-serif";
+  const { x, y } = inkOrigin(text, size, family);
+  return (
+    <span className={className}>
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <text x={x} y={y} fontSize={size} fontWeight={700} fontFamily={family} fill="currentColor">{text}</text>
+      </svg>
+    </span>
+  );
 }

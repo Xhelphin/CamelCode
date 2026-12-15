@@ -1,16 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2b3a67"/>
-      <stop offset="1" stop-color="#16203d"/>
-    </linearGradient>
-    <linearGradient id="sand" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f6c66a"/>
-      <stop offset="1" stop-color="#e0973a"/>
-    </linearGradient>
-  </defs>
-  <rect x="48" y="48" width="928" height="928" rx="200" fill="url(#bg)"/>
-  <!-- stylised camel silhouette -->
-  <path fill="url(#sand)" d="M250 640 C250 560 290 520 330 500 C360 420 400 360 450 360 C500 360 520 420 540 450 C560 400 600 330 660 330 C720 330 740 400 750 450 L780 430 C800 380 840 350 880 360 C900 365 905 385 890 395 L850 420 C820 450 810 500 800 540 C790 600 760 640 740 660 L740 800 L700 800 L700 690 C660 700 620 700 580 690 L580 800 L540 800 L540 680 C460 690 390 690 340 680 L340 800 L300 800 L300 670 C270 665 250 655 250 640 Z"/>
-  <text x="512" y="930" text-anchor="middle" font-family="monospace" font-size="120" font-weight="bold" fill="#9fb4ff">{ }</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+ <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffbf5e"/><stop offset="1" stop-color="#e06d2c"/></linearGradient></defs>
+ <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+ <g transform="translate(256 262) scale(1.07) translate(-281 -264)">
+ <path d="M118 300 C100 270 104 225 132 212 C150 150 230 130 238 205 C252 160 318 150 330 215 C345 225 360 220 372 200 L398 140 C402 124 420 118 436 124 L458 134 C466 138 464 152 456 154 L424 160 L402 238 C398 268 380 296 352 304 Z" fill="#1d2232"/>
+  <g fill="#1d2232"><rect x="136" y="286" width="26" height="124" rx="13"/><rect x="178" y="290" width="26" height="120" rx="13"/><rect x="304" y="290" width="26" height="120" rx="13"/><rect x="342" y="284" width="26" height="126" rx="13"/></g>
+  <path d="M116 236 C104 252 100 276 102 300" fill="none" stroke="#1d2232" stroke-width="12" stroke-linecap="round"/>
+ </g>
 </svg>

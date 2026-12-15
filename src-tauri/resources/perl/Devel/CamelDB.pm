@@ -32,7 +32,8 @@ our $started = 0;
 our $own_file = __FILE__;
 our $initial_cwd = Cwd::getcwd();
 our $stop_on_entry = $ENV{CAMELDB_STOP_ON_ENTRY} ? 1 : 0;
-our $has_padwalker = eval { require PadWalker; 1 } ? 1 : 0;
+our $stack_cache;
+our $has_padwalker = !$ENV{CAMELDB_NO_PADWALKER} && eval { require PadWalker; 1 } ? 1 : 0;
 our $has_lsub = 0;
 
 sub _send {
@@ -166,27 +167,48 @@ sub _eval_in_user {
     return (@r == 1 ? $r[0] : \@r, undef);
 }
 
+# Lexical pads of the user's call frames, innermost first (PadWalker only).
+# PadWalker levels count from the calling sub, so find DB::DB on the stack and
+# walk outwards from there, skipping our own DB::sub trampoline.
+sub _user_pads {
+    my $db_level;
+    for (my $k = 0; my @c = caller($k); $k++) {
+        if ($c[3] eq 'DB::DB') { $db_level = $k; last }
+    }
+    return () unless defined $db_level;
+    my @pads;
+    for (my $k = $db_level + 1; $k < 500; $k++) {
+        my $pad = eval { PadWalker::peek_my($k) } or last;
+        next if exists $pad->{'$__camel_trampoline'};
+        push @pads, $pad;
+    }
+    return @pads;
+}
+
 sub _variables {
-    my ($frame) = @_;
+    my ($index) = @_;
+    my $frames = $stack_cache || [];
+    $index = 0 unless $index && $index =~ /^\d+$/ && $index < @$frames;
+    my $frame = $frames->[$index] or return {};
     my ($pkg, $file, $line) = @{$frame}{qw(package file line)};
     my @nodes;
     if ($has_padwalker) {
-        # Walk up to the user frame: 0 = _variables, then _handle, _stop, DB::DB
-        for my $lvl (0 .. 6) {
-            my $my = eval { PadWalker::peek_my($lvl) } or next;
-            my @k = sort grep { !/^\$(?:frame|m|stack|msg|lvl)$/ } keys %$my;
-            my (undef, $f) = caller($lvl);
-            next if defined $f && $f eq $own_file;
-            push @nodes, _var_node($_, $my->{$_}) for @k;
-            last;
+        # An eval { } block is merged into its enclosing sub's pad, so the frame just
+        # outside an eval shares the eval frame's pad.
+        my $pad_index = $index;
+        $pad_index-- for grep { $frames->[$_]{sub} eq '(eval)' } 0 .. $index - 1;
+        my @pads = _user_pads();
+        if (my $my = $pads[$pad_index]) {
+            push @nodes, _var_node($_, $my->{$_}) for sort keys %$my;
         }
-    } else {
+    } elsif ($index == 0) {
         for my $name (_scan_lexicals($frame->{raw_file}, $line)) {
-            my $sigil = substr($name, 0, 1);
             my ($val, $err) = _eval_in_user("\\$name", $pkg);
             next if $err || !defined $val;
             push @nodes, _var_node($name, $val);
         }
+    } else {
+        push @nodes, { name => '(install PadWalker to see the variables of outer frames)', type => 'note', value => '' };
     }
     my @globals;
     for my $g ('$_', '@ARGV', '%ENV', '$0', '$@', '$!') {
@@ -250,7 +272,6 @@ sub _set_breakpoints {
     $single = 1;
 }
 
-our $stack_cache;
 
 # Handle one command. Returns true when execution should resume.
 sub _handle {
@@ -267,8 +288,7 @@ sub _handle {
     if ($cmd eq 'pause') { $mode = 'step'; _send({ id => $id, ok => 1 }); return 0 }
     if ($cmd eq 'stack') { _send({ id => $id, frames => $stack_cache || [] }); return 0 }
     if ($cmd eq 'variables') {
-        my $frame = ($stack_cache || [])->[0];
-        _send({ id => $id, scopes => $frame ? _variables($frame) : {} });
+        _send({ id => $id, scopes => _variables($m->{frame}) });
         return 0;
     }
     if ($cmd eq 'evaluate') {
@@ -325,6 +345,7 @@ sub DB {
 }
 
 sub sub {
+    my $__camel_trampoline;    # marks this pad so the variables view can skip it
     local $depth = $depth + 1;
     if (wantarray) {
         my @r = &$sub;

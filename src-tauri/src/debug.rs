@@ -171,6 +171,20 @@ mod tests {
 
     #[test]
     fn debugger_breakpoint_step_inspect() {
+        debugger_session(false);
+    }
+
+    /// Without PadWalker lexicals come from scanning the source.
+    #[test]
+    fn debugger_without_padwalker() {
+        debugger_session(true);
+    }
+
+    fn has_padwalker() -> bool {
+        crate::util::command("perl").args(["-MPadWalker", "-e1"]).output().map(|o| o.status.success()).unwrap_or(false)
+    }
+
+    fn debugger_session(no_padwalker: bool) {
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("t.pl");
         std::fs::write(
@@ -184,6 +198,9 @@ mod tests {
         let lib = format!("-I{}/resources/perl", env!("CARGO_MANIFEST_DIR"));
         let cfg = RunConfig { script: script_s.clone(), ..Default::default() };
         let mut cmd = build_command(&cfg, &[lib, "-d:CamelDB".into()]).unwrap();
+        if no_padwalker {
+            cmd.env("CAMELDB_NO_PADWALKER", "1");
+        }
         cmd.env("CAMELDB_PORT", port.to_string()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let child = cmd.spawn().unwrap();
         let stream = accept_with_timeout(&listener, Duration::from_secs(10)).unwrap();
@@ -210,6 +227,22 @@ mod tests {
         assert_eq!(s2["line"], 3);
         assert_eq!(s2["frames"][0]["sub"], "main::add");
         assert_eq!(s2["frames"].as_array().unwrap().len(), 2);
+        // Step past `my ($a, $b) = @_;` and look at add()'s own lexicals, not the debugger's.
+        session.request(json!({"cmd": "next"}), t).unwrap();
+        let s3 = rx.recv_timeout(t).unwrap();
+        assert_eq!(s3["line"], 4);
+        let vars = session.request(json!({"cmd": "variables"}), t).unwrap();
+        let names: Vec<&str> = vars["scopes"]["locals"].as_array().unwrap().iter().filter_map(|v| v["name"].as_str()).collect();
+        assert!(names.contains(&"$a") && names.contains(&"$b"), "{vars}");
+        let a = vars["scopes"]["locals"].as_array().unwrap().iter().find(|v| v["name"] == "$a").unwrap();
+        assert_eq!(a["value"], 20, "{vars}");
+        assert!(!names.contains(&"$bps") && !names.contains(&"$hit"), "{vars}");
+        // The caller's frame (needs PadWalker).
+        if !no_padwalker && has_padwalker() {
+            let vars = session.request(json!({"cmd": "variables", "frame": 1}), t).unwrap();
+            let locals = vars["scopes"]["locals"].as_array().unwrap();
+            assert!(locals.iter().any(|v| v["name"] == "$x" && v["value"] == 20), "{vars}");
+        }
 
         session.request(json!({"cmd": "continue"}), t).unwrap();
         let exited = rx.recv_timeout(t).unwrap();

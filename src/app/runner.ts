@@ -147,6 +147,11 @@ export function selectFrame(index: number) {
     editor.openFile(f.file, { line: f.line, focus: false });
     editor.showDebugLine(f.file, f.line);
   }
+  if (d.status === "stopped" && d.session >= 0) {
+    api.debugRequest(d.session, { cmd: "variables", frame: index })
+      .then((vars) => setState((s) => ({ debug: s.debug && s.debug.selectedFrame === index ? { ...s.debug, scopes: vars?.scopes ?? null } : s.debug })))
+      .catch(() => {});
+  }
 }
 
 // ---------------------------------------------------------------------------- tests

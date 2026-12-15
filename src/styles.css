@@ -142,7 +142,10 @@ code { font-family: var(--editor-font, monospace); font-size: 0.92em; }
 .cm-lintRange-error { background-image: none !important; text-decoration: underline wavy var(--c-error); text-underline-offset: 3px; text-decoration-skip-ink: none; }
 .cm-lintRange-warning { background-image: none !important; text-decoration: underline wavy var(--c-warning); text-underline-offset: 3px; text-decoration-skip-ink: none; }
 .cm-lintRange-info { background-image: none !important; text-decoration: underline dotted var(--c-info); }
-.cm-lint-marker-error { content: none; }
+.cm-lint-marker { content: none !important; width: 0.7em; height: 0.7em; margin-top: 0.25em; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5 15 14H1z'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5 15 14H1z'/%3E%3C/svg%3E") center/contain no-repeat; }
+.cm-lint-marker-error { background: var(--c-error); }
+.cm-lint-marker-warning { background: var(--c-warning); }
+.cm-lint-marker-info { background: var(--c-info); }
 .cm-tooltip.cm-tooltip-lint, .cm-tooltip-hover { border-radius: 8px; overflow: hidden; box-shadow: 0 6px 22px rgba(0,0,0,.3); }
 .cm-diagnostic { padding: 4px 8px; font-family: var(--ui-font); }
 .cm-diagnostic-error { border-left: 3px solid var(--c-error); }

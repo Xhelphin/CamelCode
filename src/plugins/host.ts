@@ -148,23 +148,37 @@ function makeApi(m: PluginManifest, disposers: (() => void)[]): CamelCodeAPI {
 
 /** Run a program through the run backend and collect its output. */
 async function execCapture(program: string, args: string[], cwd?: string) {
-  // Use perl as a portable launcher: `perl -e 'exec @ARGV' program args...`
-  const id = await api.runStart({ perl: getState().settings["perl.path"], script: "-e", args: ["exec { $ARGV[0] } @ARGV or die qq{cannot run $ARGV[0]: $!\\n}", program, ...args], perl_flags: [], includes: [], cwd: cwd ?? "", env: {}, mode: "script", cgi: null, stdin: "" });
-  return new Promise<{ code: number | null; stdout: string; stderr: string }>(async (resolve) => {
-    let stdout = "";
-    let stderr = "";
-    const un1 = await listen<any>("run-output", (p) => {
-      if (p.id !== id) return;
+  // Use perl as a portable launcher: `perl -e 'exec @ARGV' program args...`.
+  // Listeners are attached before the process starts so no early output is lost.
+  let id: number | null = null;
+  const early: any[] = [];
+  let stdout = "";
+  let stderr = "";
+  let finish: (r: { code: number | null; stdout: string; stderr: string }) => void = () => {};
+  const done = new Promise<{ code: number | null; stdout: string; stderr: string }>((r) => (finish = r));
+  const handle = (kind: "out" | "exit", p: any) => {
+    if (id === null) return early.push([kind, p]);
+    if (p.id !== id) return;
+    if (kind === "out") {
       if (p.stream === "stdout") stdout += p.data;
       else stderr += p.data;
-    });
-    const un2 = await listen<any>("run-exit", (p) => {
-      if (p.id !== id) return;
+    } else {
       un1();
       un2();
-      resolve({ code: p.code, stdout, stderr });
-    });
-  });
+      finish({ code: p.code, stdout, stderr });
+    }
+  };
+  const un1 = await listen<any>("run-output", (p) => handle("out", p));
+  const un2 = await listen<any>("run-exit", (p) => handle("exit", p));
+  try {
+    id = await api.runStart({ perl: getState().settings["perl.path"], script: "-e", args: ["exec { $ARGV[0] } @ARGV or die qq{cannot run $ARGV[0]: $!\\n}", program, ...args], perl_flags: [], includes: [], cwd: cwd ?? "", env: {}, mode: "script", cgi: null, stdin: "" });
+  } catch (e) {
+    un1();
+    un2();
+    throw e;
+  }
+  for (const [kind, p] of early.splice(0)) handle(kind, p);
+  return done;
 }
 
 async function activatePlugin(m: PluginManifest): Promise<LoadedPlugin> {

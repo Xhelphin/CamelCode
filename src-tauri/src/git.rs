@@ -35,7 +35,7 @@ pub fn parse_status(root: &str, out: &str) -> GitStatus {
             continue;
         }
         if let Some(b) = entry.strip_prefix("## ") {
-            let (name, rest) = b.split_once("...").map(|(n, r)| (n, r)).unwrap_or((b, ""));
+            let (name, rest) = b.split_once("...").unwrap_or((b, ""));
             st.branch = name.trim_start_matches("No commits yet on ").to_string();
             if let Some(i) = rest.find("ahead ") {
                 st.ahead = rest[i + 6..].chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0);
@@ -107,7 +107,7 @@ pub async fn git_line_changes(root: String, file: String) -> Result<Vec<LineChan
 /// Contents of a file at HEAD (for the diff viewer).
 #[tauri::command]
 pub async fn git_head_content(root: String, file: String) -> Result<String, String> {
-    let rel = Path::new(&file).strip_prefix(&root).map(|p| path_str(p)).unwrap_or(file.clone());
+    let rel = Path::new(&file).strip_prefix(&root).map(path_str).unwrap_or(file.clone());
     git(&root, &["show", &format!("HEAD:{rel}")])
 }
 

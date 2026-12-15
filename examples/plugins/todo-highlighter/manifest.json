@@ -1,0 +1,15 @@
+{
+  "id": "todo-highlighter",
+  "name": "TODO Highlighter",
+  "version": "1.0.0",
+  "description": "Example plugin: flags TODO/FIXME/XXX comments as diagnostics, counts them in the status bar, adds a 'List TODOs' command, a snippet and a theme.",
+  "main": "main.js",
+  "engines": { "camelcode": "^1.0.0" },
+  "permissions": ["exec"],
+  "contributes": {
+    "themes": ["midnight-camel.json"],
+    "snippets": [
+      { "language": "perl", "label": "todo", "detail": "TODO comment", "body": "# TODO(${1:who}): ${2:what}" }
+    ]
+  }
+}

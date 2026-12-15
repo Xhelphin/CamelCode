@@ -47,7 +47,10 @@ export function QuickPick() {
     const out: Item[] = [];
     const q = query.trim();
     const close = () => setState({ dialog: null });
+    const seen = new Set<string>();
     const addFile = (f: string, group = "Files") => {
+      if (seen.has(f)) return;
+      seen.add(f);
       const rel = relative(root, f);
       const m = fuzzyScore(q, basename(f)) ?? (q.includes("/") ? fuzzyScore(q, rel) : null);
       if (!m) return;

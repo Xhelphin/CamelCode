@@ -1,10 +1,12 @@
 name: Build
 
+# Builds run only for changes that land on main (e.g. a merged pull request) and for
+# release tags. Development branches are not built; run the workflow by hand from the
+# Actions tab ("Run workflow") if you want bundles for a branch before merging.
 on:
   push:
-    branches: ["main", "claude/**"]
+    branches: ["main"]
     tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 jobs:

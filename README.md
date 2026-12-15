@@ -39,7 +39,8 @@ IDEs (PyCharm, WebStorm), built with [Tauri](https://tauri.app) so it stays smal
 
 ## Install / build
 
-Pre-built bundles are produced by the GitHub Actions workflow (`.github/workflows/build.yml`) for
+Pre-built bundles are produced by the GitHub Actions workflow (`.github/workflows/build.yml`) whenever
+changes are merged into `main` (or a `v*` tag is pushed), for
 Windows (`.msi`/`.exe`), macOS (`.dmg`) and Linux (`.deb`/`.AppImage`/`.rpm`).
 
 To build yourself you need [Node.js](https://nodejs.org) 20+, [Rust](https://rustup.rs) (stable),

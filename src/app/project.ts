@@ -46,6 +46,7 @@ export function applyCurrentTheme() {
   applyTheme(theme);
   document.documentElement.style.setProperty("--ui-font-size", `${settings["workbench.uiFontSize"]}px`);
   document.documentElement.style.setProperty("--editor-font", settings["editor.fontFamily"]);
+  pluginEvents.emit("themeChanged", { id: theme.id, type: theme.type });
 }
 
 export function recomputeSettings() {

@@ -1,3 +1,5 @@
+import { usePluginMenuItems, PluginMenuEntries } from "../plugins/panels";
+import { detectLanguage } from "../lang/index";
 import type { JSX } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { api, listen, type DirEntry } from "../ipc/api";
@@ -120,6 +122,7 @@ export function ProjectTree() {
 
   const m = menu?.entry;
   const runnable = m && !m.is_dir && /\.(pl|cgi|psgi|plx)$/.test(m.name);
+  const pluginItems = usePluginMenuItems("projectTree/context", { isDir: m?.is_dir, language: m && !m.is_dir ? detectLanguage(m.path, "") : undefined });
   return (
     <div className="tree" tabIndex={0}>
       {render(rootEntry, 0)}
@@ -138,6 +141,7 @@ export function ProjectTree() {
           <div onClick={() => onAction("copyPath", m)}>Copy Path</div>
           <div onClick={() => onAction("reveal", m)}>Reveal in File Manager</div>
           <div onClick={() => onAction("refresh", m)}>Reload from Disk</div>
+          <PluginMenuEntries items={pluginItems} arg={{ path: m.path, isDir: m.is_dir }} />
         </div>
       )}
     </div>

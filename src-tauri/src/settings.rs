@@ -15,7 +15,7 @@ pub fn config_dir(app: &AppHandle) -> PathBuf {
     dir
 }
 
-fn read_json(path: &Path) -> Value {
+pub(crate) fn read_json(path: &Path) -> Value {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
@@ -111,34 +111,3 @@ pub fn themes_list(app: AppHandle) -> Vec<Value> {
     out
 }
 
-/// Plugin manifests from `<config>/plugins/<id>/manifest.json`.
-#[tauri::command]
-pub fn plugins_list(app: AppHandle) -> Vec<Value> {
-    let dir = config_dir(&app).join("plugins");
-    let mut out = vec![];
-    if let Ok(rd) = std::fs::read_dir(&dir) {
-        for e in rd.flatten() {
-            let manifest = e.path().join("manifest.json");
-            if manifest.exists() {
-                let mut v = read_json(&manifest);
-                if let Value::Object(ref mut m) = v {
-                    m.insert("dir".into(), Value::String(path_str(&e.path())));
-                    out.push(v);
-                }
-            }
-        }
-    }
-    out
-}
-
-/// Read a file inside a plugin directory (refuses paths escaping it).
-#[tauri::command]
-pub fn plugin_read_file(app: AppHandle, id: String, file: String) -> Result<String, String> {
-    let base = config_dir(&app).join("plugins").join(&id);
-    let base = std::fs::canonicalize(&base).map_err(err)?;
-    let target = std::fs::canonicalize(base.join(&file)).map_err(err)?;
-    if !target.starts_with(&base) {
-        return Err("path escapes plugin directory".into());
-    }
-    std::fs::read_to_string(target).map_err(err)
-}

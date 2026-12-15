@@ -16,7 +16,8 @@ import { QuickPick } from "../dialogs/QuickPick";
 import { SettingsDialog } from "../dialogs/SettingsDialog";
 import { RunConfigsDialog } from "../dialogs/RunConfigsDialog";
 import { ModalHost, AboutDialog } from "../dialogs/Modal";
-import { Icon } from "../ui/Icon";
+import { Icon, Badge } from "../ui/Icon";
+import { PluginPanelFrame } from "../plugins/panels";
 import { openProject } from "./project";
 import { pickFolder } from "./builtinCommands";
 import { saveRunConfigs } from "./project";
@@ -109,8 +110,11 @@ function MenuBar() {
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
   }, []);
+  const pluginMenus = useStore((s) => s.pluginMenus);
+  const toolsItems = pluginMenus.filter((m) => m.location === "tools").map((m) => m.command);
   const pluginCmds = allCommands().filter((c) => c.plugin);
-  const menus = pluginCmds.length ? [...MENUS.slice(0, -1), { title: "Plugins", items: pluginCmds.map((c) => c.id) }, MENUS[MENUS.length - 1]] : MENUS;
+  const menus = MENUS.map((m) => (m.title === "Tools" ? { ...m, items: [...m.items, "-", "tools.managePlugins", "tools.installPlugin", "tools.newPlugin", "tools.packagePlugin", ...(toolsItems.length ? ["-", ...toolsItems] : [])] } : m));
+  if (pluginCmds.length) menus.splice(menus.length - 1, 0, { title: "Plugins", items: pluginCmds.map((c) => c.id) });
   return (
     <div className="menubar">
       {menus.map((m) => (
@@ -192,6 +196,9 @@ const BOTTOM: { id: BottomPanel; icon: string; title: string }[] = [
 ];
 
 function Workbench() {
+  const pluginPanels = useStore((s) => s.pluginPanels);
+  const sidePlugins = pluginPanels.filter((p) => p.location === "side");
+  const bottomPlugins = pluginPanels.filter((p) => p.location === "bottom");
   const left = useStore((s) => s.leftPanel);
   const bottom = useStore((s) => s.bottomPanel);
   const leftWidth = useStore((s) => s.leftWidth);
@@ -209,6 +216,14 @@ function Workbench() {
             <Icon name={p.icon} />
           </button>
         ))}
+        {sidePlugins.map((p) => {
+          const id = `plugin:${p.key}` as LeftPanel;
+          return (
+            <button key={id} className={"stripe-btn" + (left === id ? " active" : "")} title={p.title} onClick={() => setState({ leftPanel: left === id ? null : id })}>
+              <Badge text={(p.icon || p.title).slice(0, 2)} className="stripe-badge-text" />
+            </button>
+          );
+        })}
         <div className="spacer" />
         {BOTTOM.map((p) => (
           <button key={p.id} className={"stripe-btn" + (bottom === p.id ? " active" : "")} title={p.title} onClick={() => setState({ bottomPanel: bottom === p.id ? null : p.id })}>
@@ -216,12 +231,21 @@ function Workbench() {
             {p.id === "problems" && problems > 0 && <span className="stripe-badge">{problems}</span>}
           </button>
         ))}
+        {bottomPlugins.map((p) => {
+          const id = `plugin:${p.key}` as BottomPanel;
+          return (
+            <button key={id} className={"stripe-btn" + (bottom === id ? " active" : "")} title={p.title} onClick={() => setState({ bottomPanel: bottom === id ? null : id })}>
+              <Badge text={(p.icon || p.title).slice(0, 2)} className="stripe-badge-text" />
+            </button>
+          );
+        })}
       </div>
       {left && (
         <>
           <div className="side-panel" style={{ width: leftWidth }}>
-            <div className="panel-header">{LEFT.find((p) => p.id === left)!.title}</div>
+            <div className="panel-header">{LEFT.find((p) => p.id === left)?.title ?? sidePlugins.find((p) => `plugin:${p.key}` === left)?.title ?? ""}</div>
             <div className="panel-content">
+              {left.startsWith("plugin:") && <PluginPanelFrame panelKey={left.slice(7)} />}
               {left === "project" && <ProjectTree />}
               {left === "structure" && <Structure />}
               {left === "commit" && <CommitPanel />}
@@ -240,6 +264,9 @@ function Workbench() {
                 {BOTTOM.map((p) => (
                   <button key={p.id} className={"panel-tab" + (bottom === p.id ? " active" : "")} onClick={() => setState({ bottomPanel: p.id })}>{p.title}</button>
                 ))}
+                {bottomPlugins.map((p) => (
+                  <button key={p.key} className={"panel-tab" + (bottom === `plugin:${p.key}` ? " active" : "")} onClick={() => setState({ bottomPanel: `plugin:${p.key}` })}>{p.title}</button>
+                ))}
                 <div className="spacer" />
                 <button className="icon-btn" title="Hide" onClick={() => setState({ bottomPanel: null })}><Icon name="close" size={12} /></button>
               </div>
@@ -250,6 +277,7 @@ function Workbench() {
                 {bottom === "tests" && <TestsPanel />}
                 {bottom === "search" && <SearchPanel />}
                 {bottom === "server" && <ServerPanel />}
+                {bottom.startsWith("plugin:") && <PluginPanelFrame panelKey={bottom.slice(7)} />}
                 {termMounted && <div style={{ display: bottom === "terminal" ? "contents" : "none" }}><TerminalPanel /></div>}
               </div>
             </div>

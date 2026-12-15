@@ -5,6 +5,7 @@ pub mod fs;
 pub mod git;
 pub mod lsp;
 pub mod perl;
+pub mod plugins;
 pub mod run;
 pub mod search;
 pub mod settings;
@@ -53,8 +54,14 @@ pub fn run() {
             settings::state_read,
             settings::state_write,
             settings::themes_list,
-            settings::plugins_list,
-            settings::plugin_read_file,
+            plugins::plugins_list,
+            plugins::plugin_read_file,
+            plugins::plugin_install,
+            plugins::plugin_uninstall,
+            plugins::plugin_scaffold,
+            plugins::plugin_package,
+            plugins::plugin_fs,
+            plugins::plugin_http,
             perl::detect::perl_detect,
             perl::detect::perl_info,
             perl::check::perl_check,

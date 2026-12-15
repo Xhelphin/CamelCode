@@ -15,7 +15,7 @@ import { searchKeymap, highlightSelectionMatches, search, selectNextOccurrence, 
 import { lintGutter, setDiagnostics, lintKeymap, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
 import { api, type Diagnostic, type Location } from "../ipc/api";
 import { getState, setState, notify, updateTab, type Tab } from "../app/store";
-import { detectLanguage, languageExtension, LANGUAGE_NAMES } from "../lang/index";
+import { detectLanguage, languageExtension, LANGUAGE_NAMES, contributedLanguages } from "../lang/index";
 import { setTTTags } from "../lang/tt/index";
 import { themeHighlighting, editorChrome } from "../themes/themes";
 import { breakpointGutter, setBreakpointsEffect, getBreakpoints, debugLineField, setDebugLineEffect, vcsGutter, setChangesEffect } from "./gutters";
@@ -43,6 +43,8 @@ const comp = {
   font: new Compartment(),
   keys: new Compartment(),
 };
+/** Holds each state's language so plugin languages can be swapped in without reopening tabs. */
+const langComp = new Compartment();
 
 export function getView() {
   return view;
@@ -113,6 +115,27 @@ function presetKeymap(preset: "jetbrains" | "vscode") {
   ];
 }
 
+/**
+ * Re-detect the language of every open file (after a plugin language was added or removed) and
+ * swap the highlighting of those that changed, or that use a plugin language.
+ */
+export function refreshEditorLanguages() {
+  const changed = new Map<string, string>();
+  const active = getState().active;
+  if (view && active && states.has(active)) states.set(active, view.state);
+  const isPlugin = (id: string) => contributedLanguages().some((l) => l.id === id);
+  for (const [path, st] of states) {
+    const tab = getState().tabs.find((t) => t.path === path);
+    if (!tab || tab.kind !== "file") continue;
+    const language = detectLanguage(path, st.doc.sliceString(0, 2000));
+    if (language === tab.language && !isPlugin(language)) continue;
+    states.set(path, st.update({ effects: langComp.reconfigure(languageExtension(language)) }).state);
+    if (language !== tab.language) changed.set(path, language);
+  }
+  if (changed.size) setState((s) => ({ tabs: s.tabs.map((t) => (changed.has(t.path) ? { ...t, language: changed.get(t.path)! } : t)) }));
+  if (view && active && states.has(active) && view.state !== states.get(active)) view.setState(states.get(active)!);
+}
+
 /** Re-apply settings-driven extensions to every open state. */
 export function applySettings() {
   const s = getState().settings;
@@ -170,7 +193,7 @@ function buildExtensions(path: string, language: string): Extension[] {
     debugLineField,
     themeHighlighting,
     editorChrome,
-    langExt,
+    langComp.of(langExt),
     // Language-provided completions (HTML/CSS/JS) come from language data; add ours on top.
     sources.length
       ? autocompletion({ override: language === "perl" ? sources : undefined, activateOnTyping: true, maxRenderedOptions: 80 })
@@ -275,6 +298,7 @@ export function activate(path: string, opts: OpenOptions = {}) {
   }
   if (prev !== path) pushHistory(prev);
   setState({ active: path });
+  if (prev !== path) pluginEvents.emit("activeFileChanged", { path });
   if (!view) return;
   const state = states.get(path);
   if (!state) return;
@@ -747,4 +771,34 @@ export function editorSelectionText(): string {
   if (!view) return "";
   const s = view.state.selection.main;
   return view.state.sliceDoc(s.from, s.to);
+}
+
+/** Selection details for plugins (offsets are document character positions). */
+export function editorSelection(): { text: string; from: number; to: number; line: number; col: number } | null {
+  if (!view) return null;
+  const s = view.state.selection.main;
+  const line = view.state.doc.lineAt(s.head);
+  return { text: view.state.sliceDoc(s.from, s.to), from: s.from, to: s.to, line: line.number, col: s.head - line.from + 1 };
+}
+
+export function replaceRange(from: number, to: number, text: string) {
+  if (!view) return;
+  const len = view.state.doc.length;
+  const a = Math.max(0, Math.min(len, from));
+  const b = Math.max(a, Math.min(len, to));
+  view.dispatch({ changes: { from: a, to: b, insert: text }, userEvent: "input.plugin" });
+}
+
+/** The identifier under the cursor, including Perl package separators (Foo::Bar). */
+export function wordAtCursor(): string | null {
+  if (!view) return null;
+  const pos = view.state.selection.main.head;
+  const line = view.state.doc.lineAt(pos);
+  const re = /[\w:]+/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(line.text))) {
+    const from = line.from + m.index;
+    if (pos >= from && pos <= from + m[0].length) return m[0].replace(/^:+|:+$/g, "") || null;
+  }
+  return null;
 }

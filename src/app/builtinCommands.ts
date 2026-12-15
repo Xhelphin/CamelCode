@@ -10,6 +10,7 @@ import { askInput } from "./modal";
 import { api, isTauri } from "../ipc/api";
 import { dirname, join, isAbsolute } from "./paths";
 import { reloadPlugins } from "../plugins/host";
+import { managePlugins, installPlugin, newPlugin, packagePlugin } from "../plugins/manage";
 
 const hasProject = () => !!getState().root;
 const hasEditor = () => !!getState().active && !getState().active!.startsWith("diff:");
@@ -133,6 +134,10 @@ export function registerBuiltinCommands() {
     { id: "tools.pluginsFolder", title: "Open Plugins Folder", category: "Tools", run: async () => openPath((await api.appPaths()).plugins) },
     { id: "tools.reloadThemes", title: "Reload Themes", category: "Tools", run: () => loadThemes() },
     { id: "tools.reloadPlugins", title: "Reload Plugins", category: "Tools", run: () => reloadPlugins() },
+    { id: "tools.managePlugins", title: "Manage Plugins…", category: "Tools", run: () => managePlugins() },
+    { id: "tools.installPlugin", title: "Install Plugin…", category: "Tools", run: () => installPlugin() },
+    { id: "tools.newPlugin", title: "New Plugin…", category: "Tools", run: () => newPlugin() },
+    { id: "tools.packagePlugin", title: "Package Plugin as .zip…", category: "Tools", run: () => packagePlugin() },
     { id: "help.about", title: "About CamelCode", category: "Help", run: () => setState({ dialog: { kind: "about" } }) },
   ];
   for (const c of cmds) registerCommand(c as any);

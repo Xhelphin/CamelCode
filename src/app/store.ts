@@ -4,6 +4,7 @@ import type { Diagnostic, Frame, GitStatus, IndexSummary, PerlInfo, RunConfig, S
 import type { LanguageId } from "../lang/index";
 import { DEFAULT_SETTINGS, type Settings } from "./settings";
 import { BUILTIN_THEMES, type Theme } from "../themes/themes";
+import type { PluginManifest, MenuLocation } from "../plugins/api";
 
 export interface Tab {
   path: string;
@@ -52,8 +53,19 @@ export interface Notification {
   actions?: { label: string; run: () => void }[];
 }
 
-export type BottomPanel = "run" | "debug" | "problems" | "terminal" | "search" | "tests" | "server" | "plugins";
-export type LeftPanel = "project" | "structure" | "commit";
+export type BottomPanel = "run" | "debug" | "problems" | "terminal" | "search" | "tests" | "server" | `plugin:${string}`;
+export type LeftPanel = "project" | "structure" | "commit" | `plugin:${string}`;
+
+export type PluginStatus = "starting" | "active" | "declarative" | "disabled" | "error" | "untrusted" | "blocked" | "unresponsive";
+export interface PluginInfo {
+  manifest: PluginManifest;
+  status: PluginStatus;
+  error?: string;
+  /** Where plugin code runs: a Web Worker, or the sandboxed frame itself. */
+  mode?: "worker" | "frame";
+}
+export interface PluginMenuItem { plugin: string; location: MenuLocation; command: string; title: string; when?: string }
+export interface PluginPanelInfo { key: string; plugin: string; id: string; title: string; location: "side" | "bottom"; html: string; icon?: string }
 
 export interface AppState {
   root: string | null;
@@ -97,6 +109,11 @@ export interface AppState {
   dialog: null | { kind: "palette" | "gotoFile" | "gotoSymbol" | "everywhere" | "settings" | "runConfigs" | "about" | "pick"; data?: any };
   statusMessage: string;
   pluginStatusItems: { id: string; text: string; tooltip?: string; onClick?: () => void }[];
+  plugins: PluginInfo[];
+  pluginMenus: PluginMenuItem[];
+  pluginPanels: PluginPanelInfo[];
+  /** Result of the sandbox isolation self-check (null until a code plugin has started). */
+  sandboxCheck: { ok: boolean; detail: string } | null;
 
   set: (partial: Partial<AppState> | ((s: AppState) => Partial<AppState>)) => void;
 }
@@ -138,6 +155,10 @@ export const useStore = create<AppState>((set) => ({
   dialog: null,
   statusMessage: "",
   pluginStatusItems: [],
+  plugins: [],
+  pluginMenus: [],
+  pluginPanels: [],
+  sandboxCheck: null,
   set: (partial) => set(partial as any),
 }));
 

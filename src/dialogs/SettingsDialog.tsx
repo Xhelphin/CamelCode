@@ -4,7 +4,11 @@ import { useStore, setState, notify } from "../app/store";
 import { SETTINGS_SECTIONS, type SettingMeta, type SettingKey } from "../app/settings";
 import { updateSetting, loadThemes, effectiveIncludes } from "../app/project";
 import { api, type PerlInfo, isTauri } from "../ipc/api";
-import { loadedPlugins } from "../plugins/host";
+import { reloadPlugins, restartPlugin, setPluginEnabled, pluginLog } from "../plugins/host";
+import { installPlugin, newPlugin, packagePlugin, removePlugin } from "../plugins/manage";
+import { settingKey, pluginSettingValue } from "../plugins/bridge";
+import type { PluginManifest, ContributedSetting } from "../plugins/api";
+import type { PluginInfo, PluginStatus } from "../app/store";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { basename, join } from "../app/paths";
@@ -13,6 +17,8 @@ import { runCommand } from "../app/commands";
 export function SettingsDialog() {
   const dialog = useStore((s) => s.dialog);
   const [section, setSection] = useState<string>(dialog?.data?.section ?? "Perl");
+  const plugins = useStore((s) => s.plugins);
+  const pluginSections = plugins.filter((p) => p.manifest.contributes?.settings?.length && p.status !== "disabled");
   const sections = [...SETTINGS_SECTIONS.map((s) => s.title), "Plugins"];
   return (
     <div className="overlay" onMouseDown={() => setState({ dialog: null })}>
@@ -22,9 +28,12 @@ export function SettingsDialog() {
           {sections.map((s) => (
             <div key={s} className={"nav-item" + (s === section ? " active" : "")} onClick={() => setSection(s)}>{s}</div>
           ))}
+          {pluginSections.map((p) => (
+            <div key={p.manifest.id} className={"nav-item sub" + ("plugin:" + p.manifest.id === section ? " active" : "")} onClick={() => setSection("plugin:" + p.manifest.id)}>{p.manifest.name}</div>
+          ))}
         </div>
         <div className="settings-body">
-          {section === "Plugins" ? <PluginsSection /> : (
+          {section === "Plugins" ? <PluginsSection /> : section.startsWith("plugin:") ? <PluginSettingsSection id={section.slice(7)} /> : (
             <>
               <h2>{section}</h2>
               {section === "Perl" && <PerlStatus />}
@@ -173,28 +182,175 @@ function ThemeTools() {
   );
 }
 
+const STATUS_TEXT: Record<PluginStatus, string> = {
+  starting: "Starting",
+  active: "Running",
+  declarative: "Active",
+  disabled: "Disabled",
+  error: "Error",
+  untrusted: "Needs permission",
+  blocked: "Blocked",
+  unresponsive: "Not responding",
+};
+
+const PERMISSION_LABEL: Record<string, string> = { exec: "Run programs", fs: "Project files", network: "Network" };
+
+function contributionSummary(m: PluginManifest): string[] {
+  const c = m.contributes ?? {};
+  const out: string[] = [];
+  const n = (k: string, arr?: unknown[]) => arr?.length && out.push(`${arr.length} ${k}${arr.length === 1 ? "" : "s"}`);
+  n("theme", c.themes);
+  n("snippet", c.snippets);
+  n("command", c.commands);
+  n("panel", c.panels);
+  n("setting", c.settings);
+  if (c.languages?.length) out.push(c.languages.map((l) => l.name).join(", ") + " language");
+  if (m.main) out.push("code");
+  return out;
+}
+
 function PluginsSection() {
-  const disabled = useStore((s) => s.settings["plugins.disabled"]);
-  const [, force] = useState(0);
+  const plugins = useStore((s) => s.plugins);
+  const sandbox = useStore((s) => s.sandboxCheck);
+  const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const reload = async () => {
+    setBusy(true);
+    try {
+      await reloadPlugins();
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <>
       <h2>Plugins</h2>
-      <p className="muted">Plugins live in your plugins folder, one directory per plugin with a <code>manifest.json</code>. See docs/plugins.md for the API.</p>
-      <div className="row">
+      <p className="muted">
+        Plugins add themes, snippets, languages, commands, menus and panels. Plugin code runs in an isolated sandbox and can only reach your files, programs or the network
+        when you allow it. See docs/plugins.md to write your own.
+      </p>
+      <div className="row wrap">
+        <button className="primary" onClick={() => installPlugin()}>Install from file…</button>
+        <button onClick={() => newPlugin()}>New plugin…</button>
+        <button onClick={reload} disabled={busy}>{busy ? "Reloading…" : "Reload"}</button>
         <button onClick={async () => openPath((await api.appPaths()).plugins)}>Open plugins folder</button>
-        <button onClick={async () => { await runCommand("tools.reloadPlugins"); force((n) => n + 1); }}>Reload plugins</button>
       </div>
-      {!loadedPlugins.length && <div className="panel-empty">No plugins installed.</div>}
-      {loadedPlugins.map((p) => (
-        <div key={p.manifest.id} className="plugin-card">
-          <div><b>{p.manifest.name}</b> <span className="muted">{p.manifest.version} · {p.manifest.id}</span> <span className={"badge " + p.status}>{p.status}</span></div>
-          {p.manifest.description && <div className="muted small">{p.manifest.description}</div>}
-          {p.error && <div className="warning-text">{p.error}</div>}
-          <label className="small">
-            <input type="checkbox" checked={!disabled.includes(p.manifest.id)} onChange={(e) => updateSetting("plugins.disabled", e.target.checked ? disabled.filter((d) => d !== p.manifest.id) : [...disabled, p.manifest.id]).then(() => runCommand("tools.reloadPlugins")).then(() => force((n) => n + 1))} /> Enabled
-          </label>
+      {sandbox && (
+        <div className={"sandbox-status " + (sandbox.ok ? "ok" : "bad")}>
+          <span className="toast-dot" /> {sandbox.ok ? "Sandbox check passed. " : "Sandbox check failed: "}
+          <span className="muted">{sandbox.detail}</span>
         </div>
+      )}
+      {!plugins.length && <div className="panel-empty">No plugins installed. Install one from a .zip or folder, or create a new one.</div>}
+      {plugins.map((p) => (
+        <PluginCard key={p.manifest.id} info={p} expanded={open === p.manifest.id} onToggle={() => setOpen(open === p.manifest.id ? null : p.manifest.id)} />
       ))}
     </>
+  );
+}
+
+function PluginCard({ info, expanded, onToggle }: { info: PluginInfo; expanded: boolean; onToggle: () => void }) {
+  const m = info.manifest;
+  const enabled = info.status !== "disabled";
+  const [log, setLog] = useState<string[]>([]);
+  useEffect(() => {
+    if (!expanded) return;
+    setLog([...pluginLog(m.id)]);
+    const t = setInterval(() => setLog([...pluginLog(m.id)]), 1500);
+    return () => clearInterval(t);
+  }, [expanded, m.id]);
+  const perms = m.permissions ?? [];
+  return (
+    <div className={"plugin-card status-" + info.status}>
+      <div className="plugin-head">
+        <div className="plugin-title">
+          <b>{m.name}</b> <span className="muted">{m.version}{m.author ? ` · ${m.author}` : ""}</span>
+          <span className={"plugin-status " + info.status} title={info.mode ? `Runs in a ${info.mode === "worker" ? "worker" : "sandboxed frame"}` : undefined}>{STATUS_TEXT[info.status]}</span>
+        </div>
+        <label className="switch" title={enabled ? "Disable" : "Enable"}>
+          <input type="checkbox" checked={enabled} onChange={(e) => setPluginEnabled(m.id, e.target.checked)} />
+          <span />
+        </label>
+      </div>
+      {m.description && <div className="small">{m.description}</div>}
+      <div className="plugin-meta small">
+        {perms.map((p) => (
+          <span key={p} className="chip warn" title={p === "network" ? (m.network?.hosts ?? []).join(", ") : undefined}>{PERMISSION_LABEL[p] ?? p}</span>
+        ))}
+        {!perms.length && m.main && <span className="chip">No permissions</span>}
+        {contributionSummary(m).map((c) => <span key={c} className="chip">{c}</span>)}
+      </div>
+      {info.error && <div className="warning-text small">{info.error}</div>}
+      <div className="row small">
+        <button className="link" onClick={onToggle}>{expanded ? "Hide details" : "Details"}</button>
+        {(info.status === "error" || info.status === "unresponsive" || info.status === "untrusted") && <button className="link" onClick={() => restartPlugin(m.id)}>Restart</button>}
+        {m.dir && isTauri && <button className="link" onClick={() => openPath(m.dir!)}>Reveal folder</button>}
+        {isTauri && <button className="link" onClick={() => packagePlugin(m.id)}>Package…</button>}
+        <div className="spacer" />
+        <button className="link danger" onClick={() => removePlugin(m.id)}>Uninstall</button>
+      </div>
+      {expanded && (
+        <div className="plugin-details">
+          <div className="muted small">
+            id <code>{m.id}</code>{m.homepage ? <> · <a href={m.homepage} target="_blank" rel="noreferrer">{m.homepage}</a></> : null}
+            {m.network?.hosts?.length ? <> · network: {m.network.hosts.join(", ")}</> : null}
+          </div>
+          {m.readme && <pre className="plugin-readme">{m.readme}</pre>}
+          <div className="small"><b>Log</b></div>
+          <pre className="plugin-log">{log.length ? log.join("\n") : "Nothing logged yet."}</pre>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PluginSettingsSection({ id }: { id: string }) {
+  const info = useStore((s) => s.plugins.find((p) => p.manifest.id === id));
+  useStore((s) => s.settings);
+  if (!info) return null;
+  const m = info.manifest;
+  return (
+    <>
+      <h2>{m.name}</h2>
+      {m.description && <p className="muted">{m.description}</p>}
+      {(m.contributes?.settings ?? []).map((decl) => (
+        <PluginSettingRow key={decl.key} manifest={m} decl={decl} />
+      ))}
+    </>
+  );
+}
+
+function PluginSettingRow({ manifest, decl }: { manifest: PluginManifest; decl: ContributedSetting }) {
+  const key = settingKey(manifest.id, decl.key);
+  const value = pluginSettingValue(manifest, decl.key) as any;
+  const asText = (v: any) => (Array.isArray(v) ? v.join("\n") : v == null ? "" : String(v));
+  const [text, setText] = useState(asText(value));
+  useEffect(() => setText(asText(value)), [value]);
+  const set = (v: unknown) => updateSetting(key as SettingKey, v as never).catch((e) => notify("error", String(e)));
+  let control: JSX.Element;
+  switch (decl.type) {
+    case "boolean":
+      control = <input type="checkbox" checked={!!value} onChange={(e) => set(e.target.checked)} />;
+      break;
+    case "number":
+      control = <input type="number" value={text} onChange={(e) => setText(e.target.value)} onBlur={() => set(Number(text))} />;
+      break;
+    case "select":
+      control = <select value={String(value)} onChange={(e) => set(e.target.value)}>{(decl.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
+      break;
+    case "list":
+      control = <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => set(text.split("\n").map((x) => x.trim()).filter(Boolean))} />;
+      break;
+    default:
+      control = <input type="text" value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== value && set(text)} />;
+  }
+  return (
+    <div className={"setting-row" + (decl.type === "boolean" ? " inline" : "")}>
+      <div className="setting-label">
+        <label>{decl.title}</label>
+        {decl.description && <div className="muted small">{decl.description}</div>}
+      </div>
+      <div className="setting-control">{control}</div>
+    </div>
   );
 }

@@ -3,7 +3,9 @@ import { EditorView } from "@codemirror/view";
 import { MergeView } from "@codemirror/merge";
 import { EditorState } from "@codemirror/state";
 import { useStore, setState } from "../app/store";
-import { attachView, activate, closeTab, diffSources, closeAll } from "./manager";
+import { attachView, activate, closeTab, diffSources, closeAll, getView, wordAtCursor, editorSelectionText } from "./manager";
+import { usePluginMenuItems, PluginMenuEntries } from "../plugins/panels";
+import { runCommand } from "../app/commands";
 import { FileIcon, Icon } from "../ui/Icon";
 import { languageExtension } from "../lang/index";
 import { themeHighlighting, editorChrome } from "../themes/themes";
@@ -17,6 +19,7 @@ export function EditorArea() {
   const diagnostics = useStore((s) => s.diagnostics);
   const host = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  const [editorMenu, setEditorMenu] = useState<{ x: number; y: number; word: string } | null>(null);
 
   useEffect(() => {
     const view = new EditorView({ parent: host.current! });
@@ -31,7 +34,10 @@ export function EditorArea() {
   const isDiff = activeTab?.kind === "diff";
 
   useEffect(() => {
-    const close = () => setMenu(null);
+    const close = () => {
+      setMenu(null);
+      setEditorMenu(null);
+    };
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
   }, []);
@@ -86,7 +92,24 @@ export function EditorArea() {
             ))}
         </div>
       )}
-      <div className="editor-host" ref={host} style={{ display: activeTab && !isDiff ? "block" : "none" }} />
+      <div
+        className="editor-host"
+        ref={host}
+        style={{ display: activeTab && !isDiff ? "block" : "none" }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const view = getView();
+          if (view) {
+            // Move the cursor to the click unless it lands inside the selection, like other editors.
+            const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+            const sel = view.state.selection.main;
+            if (pos != null && (pos < sel.from || pos > sel.to)) view.dispatch({ selection: { anchor: pos } });
+          }
+          setMenu(null);
+          setEditorMenu({ x: e.clientX, y: e.clientY, word: wordAtCursor() ?? "" });
+        }}
+      />
+      {editorMenu && activeTab && <EditorContextMenu x={editorMenu.x} y={editorMenu.y} word={editorMenu.word} path={activeTab.path} language={String(activeTab.language)} />}
       {isDiff && <DiffView id={activeTab!.path} language={String(activeTab!.language)} />}
       {!activeTab && <EmptyEditor />}
       {menu && (
@@ -105,6 +128,41 @@ export function EditorArea() {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function EditorContextMenu({ x, y, word, path, language }: { x: number; y: number; word: string; path: string; language: string }) {
+  const items = usePluginMenuItems("editor/context", { language });
+  const selection = editorSelectionText();
+  const clip = async (cut: boolean) => {
+    const view = getView();
+    if (!view || !selection) return;
+    await navigator.clipboard.writeText(selection);
+    if (cut) view.dispatch(view.state.replaceSelection(""));
+    view.focus();
+  };
+  const paste = async () => {
+    const view = getView();
+    const text = await navigator.clipboard.readText().catch(() => "");
+    if (view && text) view.dispatch(view.state.replaceSelection(text));
+    view?.focus();
+  };
+  return (
+    <div className="context-menu" style={{ left: x, top: y }}>
+      <div className={selection ? "" : "disabled"} onClick={() => clip(true)}>Cut</div>
+      <div className={selection ? "" : "disabled"} onClick={() => clip(false)}>Copy</div>
+      <div onClick={paste}>Paste</div>
+      {language === "perl" && (
+        <>
+          <hr />
+          <div onClick={() => runCommand("nav.gotoDefinition")}>Go to Declaration{word ? ` of '${word}'` : ""}</div>
+        </>
+      )}
+      <hr />
+      <div onClick={() => runCommand("code.reformat")}>Reformat Code</div>
+      {/\.(pl|cgi|t|psgi)$/.test(path) && <div onClick={() => runCurrent(path)}>Run '{path.split(/[\\/]/).pop()}'</div>}
+      <PluginMenuEntries items={items} arg={{ path, word, selection }} />
     </div>
   );
 }

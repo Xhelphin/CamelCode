@@ -70,6 +70,13 @@ export const api = {
   themesList: () => invoke<any[]>("themes_list"),
   pluginsList: () => invoke<any[]>("plugins_list"),
   pluginReadFile: (id: string, file: string) => invoke<string>("plugin_read_file", { id, file }),
+  pluginInstall: (source: string) => invoke<{ id: string; name: string; version: string; replaced_version: string | null; dir: string }>("plugin_install", { source }),
+  pluginUninstall: (id: string) => invoke<void>("plugin_uninstall", { id }),
+  pluginScaffold: (id: string, name: string) => invoke<string>("plugin_scaffold", { id, name }),
+  pluginPackage: (id: string, dest: string) => invoke<void>("plugin_package", { id, dest }),
+  pluginFs: (req: { op: "read" | "write" | "list" | "exists"; path: string; content?: string; roots: string[] }) => invoke<any>("plugin_fs", { req }),
+  pluginHttp: (req: { url: string; method?: string; headers?: Record<string, string>; body?: string; allowed_hosts: string[] }) =>
+    invoke<{ status: number; headers: Record<string, string>; body: string }>("plugin_http", { req }),
   // perl
   perlDetect: () => invoke<PerlInfo[]>("perl_detect"),
   perlInfo: (perl: string, includes: string[]) => invoke<PerlInfo>("perl_info", { perl, includes }),

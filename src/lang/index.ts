@@ -12,9 +12,11 @@ import { standardSQL } from "@codemirror/legacy-modes/mode/sql";
 import { perl } from "./perl";
 import { templateToolkit, looksLikeTT } from "./tt/index";
 
-export type LanguageId = "perl" | "tt" | "html" | "javascript" | "typescript" | "css" | "json" | "markdown" | "yaml" | "shell" | "sql" | "text";
+export type BuiltinLanguageId = "perl" | "tt" | "html" | "javascript" | "typescript" | "css" | "json" | "markdown" | "yaml" | "shell" | "sql" | "text";
+/** Built-in ids, or the id of a language contributed by a plugin. */
+export type LanguageId = BuiltinLanguageId | (string & {});
 
-export const LANGUAGE_NAMES: Record<LanguageId, string> = {
+export const LANGUAGE_NAMES: Record<string, string> = {
   perl: "Perl",
   tt: "Template Toolkit",
   html: "HTML",
@@ -43,12 +45,54 @@ const EXT: Record<string, LanguageId> = {
   sql: "sql",
 };
 
-/** Language registry that plugins can extend (see docs/plugins.md). */
-export const extraLanguages: { test: (path: string) => boolean; id: string; name: string; load: () => Extension }[] = [];
+/** A language contributed by a plugin (see src/lang/contributed.ts and docs/plugins.md). */
+export interface RegisteredLanguage {
+  id: string;
+  name: string;
+  plugin: string;
+  extensions: string[];
+  filenames: string[];
+  firstLine?: RegExp;
+  load: () => Extension;
+}
+const contributed: RegisteredLanguage[] = [];
+
+export function registerLanguage(lang: RegisteredLanguage): () => void {
+  const prevName = LANGUAGE_NAMES[lang.id];
+  contributed.unshift(lang);
+  LANGUAGE_NAMES[lang.id] = lang.name;
+  return () => {
+    const i = contributed.indexOf(lang);
+    if (i >= 0) contributed.splice(i, 1);
+    const next = contributed.find((l) => l.id === lang.id);
+    if (next) LANGUAGE_NAMES[lang.id] = next.name;
+    else if (prevName !== undefined) LANGUAGE_NAMES[lang.id] = prevName;
+    else delete LANGUAGE_NAMES[lang.id];
+  };
+}
+
+export function contributedLanguages(): readonly RegisteredLanguage[] {
+  return contributed;
+}
+
+function detectContributed(lower: string, text: string): string | null {
+  if (!contributed.length) return null;
+  // Longest extension wins so "html.ep" beats "html".
+  let best: { id: string; len: number } | null = null;
+  for (const l of contributed) {
+    if (l.filenames.includes(lower)) return l.id;
+    for (const e of l.extensions) if (lower.endsWith("." + e) && (!best || e.length > best.len)) best = { id: l.id, len: e.length };
+  }
+  if (best) return best.id;
+  const first = text.slice(0, 300).split("\n")[0];
+  return contributed.find((l) => l.firstLine?.test(first))?.id ?? null;
+}
 
 export function detectLanguage(path: string, text: string): LanguageId {
   const name = path.split(/[\\/]/).pop() ?? "";
   const lower = name.toLowerCase();
+  const plugin = detectContributed(lower, text);
+  if (plugin) return plugin;
   if (lower.endsWith(".html.tt") || lower.endsWith(".tt.html")) return "tt";
   const ext = lower.includes(".") ? lower.split(".").pop()! : "";
   let id = EXT[ext];
@@ -63,8 +107,8 @@ export function detectLanguage(path: string, text: string): LanguageId {
   return id;
 }
 
-export function languageExtension(id: LanguageId | string): Extension {
-  switch (id) {
+export function languageExtension(id: LanguageId): Extension {
+  switch (contributed.some((l) => l.id === id) ? "" : id) {
     case "perl":
       return perl();
     case "tt":
@@ -88,8 +132,14 @@ export function languageExtension(id: LanguageId | string): Extension {
     case "sql":
       return new LanguageSupport(StreamLanguage.define(standardSQL));
     default: {
-      const extra = extraLanguages.find((l) => l.id === id);
-      return extra ? extra.load() : [];
+      const extra = contributed.find((l) => l.id === id);
+      if (!extra) return [];
+      try {
+        return extra.load();
+      } catch (e) {
+        console.warn(`language ${id} failed to load`, e);
+        return [];
+      }
     }
   }
 }

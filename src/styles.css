@@ -352,8 +352,34 @@ mark { background: var(--c-editor-searchMatch); color: inherit; border-radius: 2
 fieldset { border: 1px solid var(--c-border); border-radius: 8px; margin: 10px 0; }
 legend { color: var(--c-foregroundMuted); padding: 0 6px; }
 .plugin-card { padding: 10px 12px; border: 1px solid var(--c-border); border-radius: 8px; margin: 8px 0; display: flex; flex-direction: column; gap: 4px; }
-.badge { font-size: .8em; padding: 1px 6px; border-radius: 8px; background: var(--c-list-hover); margin-left: 6px; }
-.badge.active, .badge.declarative { color: var(--c-success); } .badge.error { color: var(--c-error); } .badge.untrusted, .badge.disabled { color: var(--c-warning); }
+.plugin-card.status-disabled > :not(.plugin-head) { opacity: .6; }
+.plugin-head { display: flex; align-items: center; gap: 8px; }
+.plugin-title { flex: 1; min-width: 0; }
+.plugin-status { font-size: .8em; padding: 1px 7px; border-radius: 8px; background: var(--c-list-hover); margin-left: 6px; color: var(--c-foregroundMuted); }
+.plugin-status.active, .plugin-status.declarative { color: var(--c-success); }
+.plugin-status.error, .plugin-status.blocked { color: var(--c-error); }
+.plugin-status.untrusted, .plugin-status.unresponsive { color: var(--c-warning); }
+.plugin-meta { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0; }
+.chip { padding: 0 7px; border-radius: 9px; background: var(--c-list-hover); color: var(--c-foregroundMuted); line-height: 18px; }
+.chip.warn { color: var(--c-warning); }
+.plugin-card .row { gap: 4px; }
+.plugin-card .row .spacer { flex: 1; }
+button.link.danger { color: var(--c-error); }
+.plugin-details { border-top: 1px solid var(--c-border); margin-top: 4px; padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.plugin-readme, .plugin-log { margin: 0; max-height: 180px; overflow: auto; white-space: pre-wrap; background: var(--c-editor-background); border: 1px solid var(--c-border); border-radius: 6px; padding: 6px 8px; font-family: var(--editor-font); font-size: 12px; }
+.sandbox-status { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; }
+.sandbox-status.ok .toast-dot { background: var(--c-success); }
+.sandbox-status.bad .toast-dot { background: var(--c-error); }
+.switch { position: relative; display: inline-block; width: 30px; height: 17px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.switch span { position: absolute; inset: 0; border-radius: 9px; background: var(--c-border); transition: background .15s; cursor: pointer; }
+.switch span::before { content: ""; position: absolute; width: 13px; height: 13px; left: 2px; top: 2px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch input:checked + span { background: var(--c-accent, var(--c-info)); }
+.switch input:checked + span::before { transform: translateX(13px); }
+.nav-item.sub { padding-left: 20px; font-size: .95em; }
+.plugin-panel-frame { border: none; width: 100%; height: 100%; display: block; background: transparent; }
+.stripe-badge-text { display: flex; color: currentColor; }
+.context-menu > div.disabled { opacity: .45; pointer-events: none; }
 
 /* ---- welcome ---- */
 .welcome { flex: 1; display: flex; align-items: center; justify-content: center; overflow: auto; }

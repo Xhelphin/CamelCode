@@ -19,10 +19,11 @@ async function boot() {
   createRoot(document.getElementById("root")!).render(<App />);
   await loadGlobal();
   await initRunnerEvents();
-  await loadPlugins();
   const params = new URLSearchParams(location.search);
   const initial = params.get("project") ?? (getState().recent[0] && params.get("restore") !== "0" ? getState().recent[0] : null);
   if (initial) await openProject(initial).catch(() => {});
+  // After the project so a permission prompt never holds up startup.
+  void loadPlugins();
   window.addEventListener("blur", () => {
     if (getState().settings["files.autoSave"] === "onFocusChange") saveAll();
   });

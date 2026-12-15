@@ -248,6 +248,6 @@ mod tests {
         let exited = rx.recv_timeout(t).unwrap();
         assert_eq!(exited["event"], "exited");
         let out = child.wait_with_output().unwrap();
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "y=22\n");
+        assert_eq!(String::from_utf8_lossy(&out.stdout).replace("\r\n", "\n"), "y=22\n");
     }
 }

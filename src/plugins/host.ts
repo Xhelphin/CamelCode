@@ -15,7 +15,7 @@ import { pluginEvents } from "./events";
 import { API_VERSION, validateManifest, type PluginManifest } from "./api";
 import { HostEndpoint } from "./rpc";
 import { makeHandler, type Running } from "./bridge";
-import { sandboxSrcdoc, panelSrcdoc, inlinePanelAssets } from "./sandbox/bootstrap";
+import { sandboxSrcdoc, panelSrcdoc, inlinePanelAssets, type IpcReport } from "./sandbox/bootstrap";
 import { registerContributedLanguage } from "../lang/contributed";
 import { refreshEditorLanguages } from "../editor/manager";
 
@@ -28,6 +28,7 @@ interface Instance extends Running {
   watchdog: number | null;
   awaitingPong: boolean;
   logLines: string[];
+  frameInfo?: Partial<IpcReport>;
 }
 
 const instances = new Map<string, Instance>();
@@ -254,18 +255,29 @@ async function startCode(inst: Instance) {
       inst.endpoint = new HostEndpoint(ch.port1, handle, (msg) => {
         switch (msg.t) {
           case "frame": {
-            const info = msg.info ?? {};
-            if (info.ipcRemaining?.length) return block(inst, `IPC objects still reachable in the sandbox: ${info.ipcRemaining.join(", ")}`);
+            const info = (msg.info ?? {}) as Partial<IpcReport> & { ipcFetchBlocked?: boolean; parentBlocked?: boolean };
+            inst.frameInfo = info;
+            if (info.transports?.length) return block(inst, `the native IPC channel is reachable in the sandbox: ${info.transports.join(", ")}`);
+            if (!info.ipcFetchBlocked) return block(inst, "requests to the IPC endpoint are not blocked inside the sandbox");
             if (!info.parentBlocked) return block(inst, "the sandbox can access the IDE window");
-            if (info.ipcFound?.length) inst.log("info", `removed injected objects from the sandbox: ${info.ipcFound.join(", ")}`);
+            if (info.removed?.length) inst.log("info", `removed objects the webview injected into the sandbox: ${info.removed.join(", ")}`);
+            if (info.neutralised?.length) inst.log("info", `disabled objects the webview injected into the sandbox: ${info.neutralised.join(", ")}`);
+            if (info.live?.length) inst.log("warn", `could not disable injected objects: ${info.live.join(", ")} (plugin code must run in a worker)`);
             break;
           }
-          case "ready":
-            if (!msg.checks?.fetchBlocked) return block(inst, "network requests are not blocked inside the sandbox");
+          case "ready": {
+            const checks = msg.checks ?? {};
+            if (checks.liveInFrame?.length) return block(inst, `workers are unavailable and these IPC objects could not be disabled: ${checks.liveInFrame.join(", ")}`);
+            if (!checks.fetchBlocked) return block(inst, "network requests are not blocked inside the sandbox");
+            if (checks.ipcInScope?.length) return block(inst, `IPC objects are present in the plugin worker: ${checks.ipcInScope.join(", ")}`);
             inst.mode = msg.mode === "worker" ? "worker" : "frame";
-            setState({ sandboxCheck: { ok: true, detail: inst.mode === "worker" ? "Plugins run in isolated workers." : "Plugins run in isolated frames (workers unavailable in this webview)." } });
+            const disabled = (inst.frameInfo?.neutralised?.length ?? 0) + (inst.frameInfo?.removed?.length ?? 0);
+            const where = inst.mode === "worker" ? "Plugins run in isolated workers." : "Plugins run in isolated frames (workers unavailable in this webview).";
+            const extra = disabled ? ` ${disabled} IPC object${disabled === 1 ? "" : "s"} injected by the webview ${disabled === 1 ? "was" : "were"} disabled.` : "";
+            setState({ sandboxCheck: { ok: true, detail: where + extra } });
             inst.endpoint!.post({ t: "load", id: m.id, dir: m.dir ?? "", version: API_VERSION, source, methods });
             break;
+          }
           case "activated":
             clearTimeout(timeout);
             resolve();
@@ -467,6 +479,13 @@ export function attachPanel(key: string, frame: HTMLIFrameElement) {
     if (!msg || typeof msg !== "object") return;
     const inst = instances.get(p.plugin);
     if (msg.t === "ready") {
+      if (msg.problems?.length) {
+        inst?.log("error", `panel "${p.title}" was blocked: ${msg.problems.join("; ")}`);
+        setState({ sandboxCheck: { ok: false, detail: `A plugin panel was blocked: ${msg.problems.join("; ")}` } });
+        port.onmessage = null;
+        port.close();
+        return;
+      }
       panelPorts.set(key, port);
       for (const q of panelQueues.get(key)?.splice(0) ?? []) port.postMessage({ t: "msg", data: q });
       dispatchToPlugin(p.plugin, p.id, { type: "camelcode.ready" });

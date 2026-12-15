@@ -154,7 +154,17 @@ export function sandboxRuntime(port: any, mode: string, scope: any) {
 
   // Self-check: with the sandbox's CSP (connect-src 'none') even a data: URL fetch must fail.
   // This works offline, so a "blocked" result really means the policy is in force.
-  const checks: any = { fetchBlocked: true };
+  const checks: any = { fetchBlocked: true, ipcInScope: [] as string[] };
+  if (mode === "worker") {
+    // Nothing injects into workers today; if a webview ever does, the host refuses to continue.
+    try {
+      for (const k of Object.getOwnPropertyNames(scope)) if (/^__TAURI|^ipc$/.test(k) && scope[k] != null) checks.ipcInScope.push(k);
+      if (scope.chrome && scope.chrome.webview) checks.ipcInScope.push("chrome.webview");
+      if (scope.webkit && scope.webkit.messageHandlers) checks.ipcInScope.push("webkit.messageHandlers");
+    } catch (e) {
+      /* ignore */
+    }
+  }
   const done = () => port.postMessage({ t: "ready", mode, checks });
   if (typeof scope.fetch === "function") {
     let settled = false;

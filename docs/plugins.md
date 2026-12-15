@@ -207,8 +207,14 @@ the IDE returns to you (such as `update` on a status-bar item) are also async.
 **Details** in the plugin manager.
 
 When it first starts a plugin, CamelCode checks that the sandbox really is isolated in your
-webview (no IPC objects remain, the parent window is unreachable, requests are refused). If the
-check fails, code plugins are not started, and the plugin manager says why. Declarative plugins
+webview. Some webviews (WebView2 on Windows) copy the app's IPC helpers such as
+`__TAURI_INTERNALS__` into child frames as properties that cannot be deleted; CamelCode then
+replaces every function reachable from them with a stub and freezes them, and the plugin manager
+reports them as disabled. A sandbox is refused if a native message channel
+(`chrome.webview`, `webkit.messageHandlers`) is still callable, if requests to the IPC endpoint
+are not blocked, if the parent window is reachable, or if helpers could not be disabled and the
+plugin would have to run in the frame rather than a worker. If the check fails, code plugins are
+not started, and the plugin manager says why. Declarative plugins
 are not affected. The manager also shows whether plugins run in a worker or, on webviews that
 cannot apply the policy to workers, in the sandboxed frame itself; in that case a plugin stuck in
 a busy loop can still slow the UI down.
@@ -334,6 +340,9 @@ await api.panels.onMessage("info", async (msg) => {
   if (msg.type === "camelcode.ready") await api.panels.postMessage("info", { type: "hello" });
 });
 ```
+
+Panel pages go through the same check. Their scripts run only once it has passed, after the
+page has loaded (like `defer` scripts), so do not wait for `DOMContentLoaded` in a panel script.
 
 `{ type: "camelcode.ready" }` arrives each time the panel (re)loads, for example when it is
 reopened; messages posted while the panel is closed are queued (the last 50).

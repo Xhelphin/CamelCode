@@ -34,7 +34,7 @@ IDEs (PyCharm, WebStorm), built with [Tauri](https://tauri.app) so it stays smal
 - Search Everywhere (double Shift), Go to File, command palette, find/replace in file and project (regex)
 - Git: gutter change markers, diff view, stage and commit, history
 - **JetBrains** or **VS Code** keymap
-- Dark and light themes, **custom themes** (including imported VS Code themes), and a **plugin API**
+- Dark and light themes, **custom themes** (including imported VS Code themes), and **sandboxed plugins** (languages, panels, commands, menus, settings)
 - Preserves line endings and encodings (UTF-8 / Latin-1), session restore, recent projects
 
 ## Install / build
@@ -112,8 +112,12 @@ overridden per project, stored in `.camelcode/settings.json`; run configurations
 
 - **Themes:** drop a JSON theme into your themes folder — see [docs/themes.md](docs/themes.md) and
   [examples/themes](examples/themes).
-- **Plugins:** see [docs/plugins.md](docs/plugins.md) and the example
-  [examples/plugins/todo-highlighter](examples/plugins/todo-highlighter).
+- **Plugins:** manage them in **Settings → Plugins** (install from a .zip or folder, enable,
+  disable, update, uninstall) or create one with **Tools → New Plugin…**. Plugins can add
+  languages, commands, menu items, panels, settings, linters, themes and snippets; plugin code runs
+  in an isolated sandbox with explicit permissions. See [docs/plugins.md](docs/plugins.md) and the
+  examples in [examples/plugins](examples/plugins): HTML::Mason highlighting, a MetaCPAN lookup
+  panel and a TODO highlighter.
 - **How it works:** [docs/architecture.md](docs/architecture.md).
 
 ## Known limitations
@@ -122,5 +126,6 @@ overridden per project, stored in `.camelcode/settings.json`; run configurations
   blocks and `use` statements of the file being checked.
 - The debugger does not yet support conditional breakpoints, watchpoints or attaching to
   already-running processes; forked children are not followed.
-- Plugins run with the IDE's privileges after a one-time trust prompt (sandboxing is on the roadmap).
+- On webviews that cannot run plugin code in a worker, a plugin stuck in a busy loop can slow the
+  UI until it is disabled (the plugin manager shows which mode is in use).
 - No split editor yet.

@@ -1,0 +1,28 @@
+{
+  "id": "metacpan",
+  "name": "MetaCPAN Lookup",
+  "version": "1.0.0",
+  "description": "Shows the CPAN module under the cursor in a side panel: abstract, latest version, author, dependencies and links. Adds \"Look up on MetaCPAN\" to the editor's context menu.",
+  "author": "CamelCode examples",
+  "main": "main.js",
+  "engines": { "camelcode": "^2.0.0" },
+  "permissions": ["network"],
+  "network": { "hosts": ["fastapi.metacpan.org"] },
+  "contributes": {
+    "commands": [
+      { "id": "lookup", "title": "Look up Module on MetaCPAN", "category": "MetaCPAN", "keys": { "jetbrains": "Mod-Alt-m", "vscode": "Mod-Alt-m" } },
+      { "id": "open", "title": "Open MetaCPAN Page", "category": "MetaCPAN" }
+    ],
+    "menus": [
+      { "location": "editor/context", "command": "lookup", "title": "Look up on MetaCPAN", "when": "perl" },
+      { "location": "tools", "command": "lookup" }
+    ],
+    "panels": [
+      { "id": "info", "title": "MetaCPAN", "location": "side", "html": "panel.html", "icon": "CP" }
+    ],
+    "settings": [
+      { "key": "followCursor", "title": "Follow the cursor", "type": "boolean", "default": false, "description": "While the panel is open, look up the module under the cursor whenever you switch files or save." },
+      { "key": "showDependencies", "title": "Show dependencies", "type": "boolean", "default": true, "description": "List the runtime requirements of the module's distribution." }
+    ]
+  }
+}

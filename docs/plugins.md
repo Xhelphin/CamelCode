@@ -1,15 +1,39 @@
 # Plugins
 
-CamelCode has a small plugin system. Version 1 is deliberately modest: it is enough to add
-commands, linters, completions, snippets, status-bar items and themes, and it is designed so that
-it can grow (sandboxing, panels, new languages) without breaking v1 plugins.
+Plugins extend CamelCode with themes, snippets, **languages**, **commands and menu items**,
+**panels**, **settings**, linters, completions and status-bar items. Many plugins need no code at
+all: everything in `contributes` is declarative. Plugins that do have code run in an
+**isolated sandbox** and can only reach your files, programs or the network through permissions
+you approve.
 
-> **Status:** the v1 loader and API described here are implemented. Everything under
-> [Roadmap](#roadmap) is design only.
+This page describes plugin API **v2** (`"engines": { "camelcode": "^2.0.0" }`).
 
-## Where plugins live
+- [Quick start](#quick-start)
+- [Installing, updating and sharing](#installing-updating-and-sharing)
+- [manifest.json](#manifestjson)
+- [Contributions](#contributions): commands, menus, panels, settings, languages, themes, snippets
+- [Code plugins and the sandbox](#code-plugins-and-the-sandbox)
+- [API reference](#api-reference)
+- [Permissions](#permissions)
+- [Language grammars](#language-grammars)
+- [Panels](#panels)
+- [Upgrading from v1](#upgrading-from-v1)
 
-One directory per plugin inside your plugins folder:
+Examples, ready to install, are in [`examples/plugins`](../examples/plugins):
+
+| Example | Shows |
+|---|---|
+| [`mason`](../examples/plugins/mason) | A declarative **language** plugin: HTML::Mason highlighting over HTML, snippets. No code, no permissions. |
+| [`metacpan`](../examples/plugins/metacpan) | A **side panel**, the **network** permission, an editor context-menu item, a keyboard shortcut and settings. |
+| [`todo-highlighter`](../examples/plugins/todo-highlighter) | A linter, status-bar item, quick pick, project-tree menu item, the **fs** permission, settings, a theme and a snippet. |
+
+## Quick start
+
+**Tools → New Plugin…** asks for a name, creates a working plugin (a command, a Tools menu item
+and a side panel) in your plugins folder and opens its `main.js`. Edit it, then **Reload** in
+**Settings → Plugins** (or run *Tools: Reload Plugins*).
+
+Your plugins folder:
 
 | OS      | Plugins folder                                              |
 |---------|-------------------------------------------------------------|
@@ -17,114 +41,318 @@ One directory per plugin inside your plugins folder:
 | macOS   | `~/Library/Application Support/dev.camelcode.ide/plugins/`  |
 | Linux   | `~/.config/dev.camelcode.ide/plugins/`                      |
 
+Each plugin is one folder named after its id:
+
 ```
 plugins/
-  todo-highlighter/
+  metacpan/
     manifest.json
-    main.js            (optional — only for plugins with code)
-    midnight-camel.json
+    main.js        (only for plugins with code)
+    panel.html     panel.js  panel.css
+    README.md      (shown in the plugin manager)
 ```
 
-Open it from **Settings → Plugins → Open plugins folder**. After changes, use
-**Reload plugins** (or the *Tools: Reload Plugins* command). Plugins can be disabled from the same
-page; disabled ids are stored in the `plugins.disabled` setting.
+## Installing, updating and sharing
 
-A complete working example is in [`examples/plugins/todo-highlighter`](../examples/plugins/todo-highlighter):
-copy that folder into your plugins folder to try it.
+**Settings → Plugins** is the plugin manager. It lists every plugin with its status, permissions
+and contributions, and lets you enable or disable it, read its README and log, restart it,
+reveal its folder, package it or uninstall it.
+
+- **Install from file…** accepts a `.zip` (files at the top level or in one folder) or a folder
+  containing `manifest.json`. Installing a plugin that is already installed updates it in place,
+  and the manager tells you the old and new versions.
+- **Tools → Package Plugin as .zip…** creates an archive you can share.
+- Archives are checked before anything is written: entries that would land outside the plugin
+  folder are rejected, and so are archives without a valid `manifest.json`.
 
 ## manifest.json
 
-```jsonc
+```json
 {
-  "id": "todo-highlighter",           // required: lowercase letters, digits, '.', '_' or '-'
-  "name": "TODO Highlighter",          // required
-  "version": "1.0.0",                  // required; changing it re-asks for trust
-  "description": "…",
-  "main": "main.js",                   // optional ES module exporting activate(api)
-  "engines": { "camelcode": "^1.0.0" },// API version the plugin was written for
-  "permissions": ["exec"],             // "exec" | "fs" | "network" (see below)
-  "contributes": {                     // declarative: works without any code
-    "themes": ["midnight-camel.json"], // theme files, see themes.md
-    "snippets": [
-      { "language": "perl", "label": "todo", "detail": "TODO comment", "body": "# TODO(${1:who}): ${2:what}" }
+  "id": "metacpan",
+  "name": "MetaCPAN Lookup",
+  "version": "1.0.0",
+  "description": "Shows the CPAN module under the cursor in a side panel.",
+  "author": "You",
+  "homepage": "https://example.com",
+  "main": "main.js",
+  "engines": { "camelcode": "^2.0.0" },
+  "permissions": ["network"],
+  "network": { "hosts": ["fastapi.metacpan.org"] },
+  "contributes": { "commands": [], "menus": [], "panels": [], "settings": [], "languages": [], "themes": [], "snippets": [] }
+}
+```
+
+| Field | |
+|---|---|
+| `id` | Lower-case letters, digits, `.`, `_`, `-`. Must match the folder name. |
+| `name`, `version` | Required. |
+| `main` | Optional ES module with code (see below). Leave it out for declarative plugins. |
+| `engines.camelcode` | Required with `main`: `"^2.0.0"`. |
+| `permissions` | Any of `"fs"`, `"network"`, `"exec"`. See [Permissions](#permissions). |
+| `network.hosts` | Required with `"network"`. Exact host names, or `*.example.com`. |
+
+## Contributions
+
+### commands
+
+```json
+"commands": [
+  { "id": "lookup", "title": "Look up Module on MetaCPAN", "category": "MetaCPAN",
+    "keys": { "jetbrains": "Mod-Alt-m", "vscode": "Mod-Alt-m" } }
+]
+```
+
+Declared commands appear in the command palette, Search Everywhere and menus straight away, as
+`<plugin id>.<command id>`. The plugin implements them with `api.commands.register("lookup", fn)`.
+`keys` uses CodeMirror key names per keymap (`Mod` is Ctrl on Windows/Linux and Cmd on macOS).
+
+### menus
+
+```json
+"menus": [
+  { "location": "editor/context", "command": "lookup", "title": "Look up on MetaCPAN", "when": "perl" },
+  { "location": "projectTree/context", "command": "folder", "when": "folder" },
+  { "location": "tools", "command": "lookup" }
+]
+```
+
+| `location` | Where | Argument passed to the command |
+|---|---|---|
+| `tools` | Tools menu | none |
+| `editor/context` | Right-click in the editor | `{ path, word, selection }` |
+| `projectTree/context` | Right-click in the project tree | `{ path, isDir }` |
+
+`when` (optional): `"file"`, `"folder"`, or a language id such as `"perl"`, `"tt"` or `"mason"`.
+`title` defaults to the command's title.
+
+### panels
+
+```json
+"panels": [ { "id": "info", "title": "MetaCPAN", "location": "side", "html": "panel.html", "icon": "CP" } ]
+```
+
+`location` is `"side"` (a button on the left tool stripe) or `"bottom"` (a tab next to Run,
+Problems, Terminal…). `icon` is one or two letters for the stripe button. See [Panels](#panels).
+
+### settings
+
+```json
+"settings": [
+  { "key": "followCursor", "title": "Follow the cursor", "type": "boolean", "default": false,
+    "description": "Look up the module under the cursor when you switch files." },
+  { "key": "severity", "title": "Severity", "type": "select", "default": "info",
+    "options": [ { "value": "info", "label": "Information" }, { "value": "warning", "label": "Warning" } ] }
+]
+```
+
+Types: `boolean`, `number`, `string`, `select` (with `options`) and `list` (one value per line).
+Each plugin with settings gets its own page under **Settings → Plugins**. Values are stored in
+the global settings as `plugin.<id>.<key>`; read them with `api.settings.get("followCursor")`.
+
+### languages
+
+```json
+"languages": [
+  { "id": "mason", "name": "Mason", "extensions": ["mas", "mc", "mi"], "filenames": ["autohandler", "dhandler"],
+    "firstLine": "^#!.*mason", "base": "html", "grammar": "mason.grammar.json",
+    "comment": { "line": "%#", "block": ["<%doc>", "</%doc>"] } }
+]
+```
+
+Files are matched by name first, then by extension (the longest wins, so `html.ep` beats
+`html`), then by `firstLine` (a regex tested against the first line). Plugin languages take
+precedence over built-in ones for the files they claim, and open files switch highlighting as soon
+as the plugin is enabled or disabled. See [Language grammars](#language-grammars).
+
+### themes and snippets
+
+```json
+"themes": ["midnight-camel.json"],
+"snippets": [ { "language": "perl", "label": "todo", "detail": "TODO comment", "body": "# TODO(${1:who}): ${2:what}" } ]
+```
+
+Themes use the format in [themes.md](themes.md). Snippets use `${1:placeholder}` fields.
+
+## Code plugins and the sandbox
+
+`main` is an ES module that exports `activate(api)`. It may return a cleanup function.
+
+```js
+export async function activate(api) {
+  await api.commands.register("hello", async () => {
+    const file = await api.editor.activeFile();
+    await api.notifications.show(`Hello! You are editing ${file ?? "nothing"}`);
+  });
+}
+```
+
+Every plugin runs in its **own sandbox**: a hidden `<iframe sandbox="allow-scripts">` with an
+opaque origin and a strict Content Security Policy, and inside it (where the webview allows) a Web
+Worker so the plugin runs off the UI thread. From there a plugin:
+
+- cannot touch the IDE's page, DOM, storage or cookies;
+- cannot reach Tauri's IPC (CamelCode also removes any IPC objects the webview injects);
+- cannot make network requests (`fetch`, XHR, WebSocket, EventSource, remote `import()` and
+  `importScripts` are all refused by the CSP), and cannot `eval`;
+- can only act through `api`, whose every method is checked by the IDE against the plugin's
+  permissions.
+
+Because of this, **every API call is asynchronous**: `await` them. Callbacks you pass (command
+handlers, providers, event listeners) are called back across the sandbox boundary, so they may be
+`async` too; a callback that has not answered within 30 seconds is treated as failed. Functions
+the IDE returns to you (such as `update` on a status-bar item) are also async.
+
+`console.log` / `warn` / `error` and uncaught errors go to the plugin's log, shown under
+**Details** in the plugin manager.
+
+When it first starts a plugin, CamelCode checks that the sandbox really is isolated in your
+webview (no IPC objects remain, the parent window is unreachable, requests are refused). If the
+check fails, code plugins are not started, and the plugin manager says why. Declarative plugins
+are not affected. The manager also shows whether plugins run in a worker or, on webviews that
+cannot apply the policy to workers, in the sandboxed frame itself; in that case a plugin stuck in
+a busy loop can still slow the UI down.
+
+The IDE pings each plugin every 10 seconds. A plugin that stops answering is marked
+**Not responding** and you are offered **Restart** or **Disable**.
+
+## API reference
+
+The full TypeScript definition is in [`src/plugins/api.ts`](../src/plugins/api.ts) (`CamelCodeAPI`).
+
+| Namespace | Methods |
+|---|---|
+| `api.version`, `api.plugin` | API version (`"2.0.0"`), and `{ id, dir }` of this plugin. |
+| `commands` | `register(id, fn)`, `execute(id, arg?)`. `fn` receives the menu argument. |
+| `statusBar` | `add({ id, text, tooltip?, command? })` → `{ update(text), remove() }`. |
+| `editor` | `activeFile()`, `getText(path?)`, `getSelection()`, `replaceRange(from, to, text)`, `insertText(text)`, `wordAtCursor()`, `open(path, line?)`, `onDidOpen(fn)`, `onDidSave(fn)`. |
+| `diagnostics` | `registerProvider(languages, (file, text) => [{ line, column, severity, message }])`. Runs on open and save; `"*"` means every language. |
+| `completion` | `register(language, ({ text, pos, lineBefore }) => [{ label, detail?, type?, insert? }])`. |
+| `snippets`, `themes` | `register(...)` at runtime, as alternatives to the manifest. |
+| `workspace` | `root()`, `findFiles(glob, limit?)` (`**`, `*`, `?`, `{a,b}`, relative to the project). |
+| `settings` | `get(key)` (a plugin setting, or an IDE setting such as `"perl.path"`), `onDidChange(fn)`. |
+| `notifications` | `show(message, kind?)` with `info`, `warning`, `error` or `success`. |
+| `window` | `showQuickPick(items, { title? })` → the picked item's `value` (or `null`), `showInput(prompt, { value?, title? })`, `openExternal(url)` (http/https links in the system browser). |
+| `panels` | `postMessage(panelId, msg)`, `onMessage(panelId, fn)`, `reveal(panelId)`. |
+| `fs` | `readFile`, `writeFile`, `list`, `exists`. Needs `"fs"`. |
+| `net` | `fetch(url, { method?, headers?, body? })` → `{ status, headers, body }`. Needs `"network"`. |
+| `exec` | `exec(program, args, { cwd? })` → `{ code, stdout, stderr }`. Needs `"exec"`. |
+| `events` | `on(name, fn)` for `projectOpened`, `activeFileChanged`, `runStarted`, `runExited`, `settingsChanged`, `fsChanged`, `themeChanged`. |
+
+Every `on…` / `onDid…` method resolves to an async unsubscribe function. Everything a plugin
+registers is removed when it is disabled, reloaded or uninstalled.
+
+## Permissions
+
+Plugins without permissions (and all declarative plugins) start without asking. A plugin that
+declares permissions starts only after you allow them; you are asked again when its version or
+permissions change, or when you re-enable it.
+
+| Permission | Allows | Limits |
+|---|---|---|
+| `fs` | `api.fs.*` | Only inside the open project and the plugin's own folder. Paths are resolved by the backend (`..` and symlinks cannot escape). Files up to 10 MB. |
+| `network` | `api.net.fetch` | HTTPS only, only to `network.hosts`. Redirects are not followed; cookies are never sent. Responses up to 5 MB, 20 s timeout. |
+| `exec` | `api.exec` | Runs any program as you. Only allow it for plugins you trust completely. |
+
+## Language grammars
+
+A grammar is a JSON file describing a state machine in CodeMirror's
+[simple mode](https://codemirror.net/5/demo/simplemode.html) format, with regexes written as
+strings:
+
+```json
+{
+  "states": {
+    "start": [
+      { "regex": "#.*", "token": "comment" },
+      { "regex": "\"", "token": "string", "push": "string" },
+      { "regex": "\\b(?:if|else|while)\\b", "token": "keyword" },
+      { "regex": "[$@%]\\w+", "token": "variable" }
+    ],
+    "string": [
+      { "regex": "\\\\.", "token": "escape" },
+      { "regex": "\"", "token": "string", "pop": true },
+      { "regex": "[^\"\\\\]+", "token": "string" }
     ]
   }
 }
 ```
 
-Plugins that only use `contributes` are **declarative**: no code runs, so they are loaded without
-asking. Snippet bodies use CodeMirror snippet syntax (`${1:placeholder}`, `${}` for the final cursor).
-Snippet `language` is one of `perl`, `tt`, `html`, `javascript`, `typescript`, `css`, `json`, `yaml`, `markdown`, `shell`, `sql`, `text`.
+Rule fields: `regex`, `token` (a token name, or a list with one per regex group), `next` (switch
+state), `push` / `pop` (state stack), `sol` (only at the start of a line), `indent` / `dedent`.
 
-## Code plugins
+**Token names** are the theme's syntax keys, so plugin languages follow the active colour scheme:
+`keyword`, `controlKeyword`, `definitionKeyword`, `operatorKeyword`, `string`, `specialString`,
+`regexp`, `escape`, `number`, `atom`, `comment`, `docComment`, `variable`, `variableSpecial`,
+`function`, `functionDefinition`, `builtin`, `constant`, `property`, `method`, `namespace`, `type`,
+`tag`, `attribute`, `attributeValue`, `operator`, `punctuation`, `bracket`, `meta`, `label`,
+`heading`, `link`, `invalid`, `templateDelimiter`, `templateKeyword`.
 
-If `main` is set, CamelCode asks the user **once per plugin version** whether to trust it, then
-imports the module and calls `activate(api)`:
+### Template languages (`"base": "html"`)
 
-```js
-export function activate(api) {
-  api.commands.register("hello", "Say Hello", () => api.notifications.show("Hello from a plugin"));
-  return () => { /* optional cleanup when the plugin is disabled or reloaded */ };
-}
-export function deactivate() { /* also optional */ }
+With `"base": "html"` the file is highlighted as HTML (with CSS and JavaScript inside it), and
+`regions` mark the template parts that are highlighted with your grammar instead:
+
+```json
+"regions": [
+  { "start": "<%perl>", "end": "</%perl>", "state": "perl", "delimiter": "templateKeyword" },
+  { "start": "<%",      "end": "%>",       "state": "perl" },
+  { "start": "^%",      "end": "$",        "state": "perl" }
+]
 ```
 
-`main` must be a single, self-contained ES module (bundle dependencies with esbuild/rollup if you
-need them; bare `import "x"` specifiers do not resolve).
+`start` and `end` are regexes (`^` and `$` match at line boundaries; an `end` of `""` ends the
+region right after its start, for tags such as `</%def>`). The text between them is tokenised
+from `state`. Delimiters get the `delimiter` token (default `templateDelimiter`). When several
+regions could start at the same place, the first in the list wins. The full Mason grammar is in
+[`examples/plugins/mason/mason.grammar.json`](../examples/plugins/mason/mason.grammar.json).
 
-### API reference (v1)
+Grammars are validated when the plugin loads: bad regexes, rules that match empty text, unknown
+tokens and missing states are reported in the plugin manager.
 
-The full TypeScript definition is [`src/plugins/api.ts`](../src/plugins/api.ts).
+## Panels
 
-| Area | Members |
-|------|---------|
-| `api.version`, `api.plugin` | API version (`"1.0.0"`), the plugin's `{ id, dir }` |
-| `commands` | `register(id, title, run, keys?)` — id is prefixed with the plugin id (`todo-highlighter.list`) and shows up in the command palette / Search Everywhere. `keys` is `{ jetbrains?, vscode? }` e.g. `"Ctrl+Alt+T"`. `execute(id, arg?)` runs any command, including built-ins such as `file.save`, `run.run`, `code.reformat`. |
-| `editor` | `activeFile()`, `getText(path?)`, `selection()`, `insertText(text)`, `open(path, line?)`, `onDidOpen(fn)`, `onDidSave(fn)` (events get `{ path, language, text }`) |
-| `diagnostics` | `registerProvider(languages, (file, text) => Diagnostic[])` — called on open and save; results appear inline and in the Problems panel. Diagnostic = `{ line, column, severity: "error"\|"warning"\|"info", message }` (1-based line/column; column 0 = whole line). |
-| `completion` | `register(language, ({ text, pos, lineBefore }) => items)` — items `{ label, detail?, type?, insert? }`; merged with built-in completion. |
-| `snippets` | `register(language, label, body, detail?)` |
-| `themes` | `register(themeJson)` — same format as theme files |
-| `statusBar` | `add({ id, text, tooltip?, command? })` → `{ update(text), remove() }` |
-| `workspace` | `root()`, `settings()` (read-only snapshot of effective settings) |
-| `notifications` | `show(message, kind?)` with kind `info` \| `warning` \| `error` \| `success` |
-| `exec` | `exec(program, args, { cwd? })` → `{ code, stdout, stderr }`. **Requires the `exec` permission.** |
-| `events` | `on("projectOpened" \| "runStarted" \| "runExited" \| "settingsChanged" \| "fsChanged", fn)` |
+A panel is an HTML page from your plugin, shown in its own sandboxed frame. Local
+`<script src>` and `<link rel="stylesheet">` files are inlined; nothing can be loaded from the
+network (`img`, fonts and media may use `data:` URLs). The page is styled with the current theme:
+every theme colour is a CSS variable (`--c-foreground`, `--c-panel-background`, `--c-accent`,
+`--c-border`, `--s-keyword-color`, …; see [themes.md](themes.md)), updated live when the theme
+changes.
 
-Every `register*`/`on*` call is cleaned up automatically when the plugin is reloaded or disabled.
+The page gets one global, `camelcode`:
 
-### Permissions and trust
+```js
+camelcode.postMessage({ type: "lookup", name: "JSON::PP" }); // to the plugin's main code
+camelcode.onMessage((msg) => render(msg));                   // from api.panels.postMessage
+camelcode.executeCommand("open", "https://metacpan.org/");   // run one of this plugin's commands
+```
 
-Plugins in v1 run **in the IDE's own web view**, with the same privileges as CamelCode itself. That
-keeps the API simple and fast, but it means a malicious plugin could misbehave. Mitigations:
+In `main.js`:
 
-* Code never runs without the user explicitly trusting the plugin (re-asked when `version` changes).
-* `permissions` are shown in the trust prompt, and `api.exec` refuses to run without `"exec"`.
-* `fs` and `network` are reserved for the v2 sandbox (below) where they will actually be enforced;
-  declare them now if your plugin needs them, so it keeps working later.
+```js
+await api.panels.onMessage("info", async (msg) => {
+  if (msg.type === "camelcode.ready") await api.panels.postMessage("info", { type: "hello" });
+});
+```
 
-Only install plugins you trust — the same rule as for editor extensions in any IDE.
+`{ type: "camelcode.ready" }` arrives each time the panel (re)loads, for example when it is
+reopened; messages posted while the panel is closed are queued (the last 50).
+
+## Upgrading from v1
+
+v1 plugins (`"engines": { "camelcode": "^1.0.0" }`) ran with the IDE's privileges and had a
+synchronous API. They are not started, and the manager shows *built for plugin API ^1.0.0*. To
+upgrade:
+
+1. Set `"engines": { "camelcode": "^2.0.0" }`.
+2. `await` every API call (`api.editor.activeFile()`, `status.update(…)`, …) and make
+   `activate` `async`.
+3. `api.commands.register(id, title, fn)` is now `register(id, fn)`; declare the title (and keys,
+   menus) in `contributes.commands`.
+4. Declare `fs` or `network` instead of using `exec` for file and HTTP access where you can.
 
 ## Roadmap
 
-The v1 API is shaped so that every call is asynchronous-friendly and serialisable, which is what
-the next steps need.
-
-1. **Sandboxed plugins (v2).** Run each code plugin in a dedicated Web Worker (or a sandboxed
-   `<iframe>` for plugins that need DOM for UI), talking to the host over `postMessage`. The `api`
-   object becomes a thin RPC proxy with the same shape, so v1 plugins keep working. Permissions
-   become real capabilities: `fs` grants file access scoped to the project, `network` grants
-   `fetch` to hosts listed in the manifest, `exec` keeps the trust prompt.
-2. **Language contributions.** `contributes.languages` with file extensions, a CodeMirror
-   `StreamLanguage` definition or a Lezer grammar (as a pre-built JS module), comment tokens and
-   brackets — allowing e.g. Mason, HTML::Template or Mojolicious EP templates as plugins.
-3. **UI contributions.** Tool-window panels and settings pages rendered from plugin-provided HTML
-   in a sandboxed iframe; menu contributions; context-menu actions on the project tree.
-4. **Language-server contributions.** `contributes.languageServers` so a plugin can wire any LSP
-   (the built-in PerlNavigator support already uses the generic `lsp.rs` bridge).
-5. **Distribution.** A `camelcode-plugin` CLI to scaffold/package (`.ccplugin` zip with manifest
-   + checksum), an "Install from file…" button, and later an optional registry index (a JSON file
-   in a Git repo) browsable from Settings, with signatures for verified publishers.
-6. **Keymaps and run-configuration types** as declarative contributions.
-
-Feedback on the API shape is welcome before it is frozen as 1.x.
+- A plugin registry with signed packages and update checks.
+- Language-server contributions (start an LSP for a contributed language).
+- Debug adapters, test-framework adapters and run-configuration types from plugins.

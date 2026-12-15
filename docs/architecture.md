@@ -81,7 +81,12 @@ installed, otherwise by evaluating names found in the enclosing source.
   undo history and folding), and hosts compartments for language, theme, keymap and settings.
 * `themes/themes.ts` — themes become CSS variables; one static `HighlightStyle` references the
   variables, so switching theme never rebuilds editor state.
-* `plugins/host.ts` — the plugin loader (see [plugins.md](plugins.md)).
+* `plugins/` — the plugin system (see [plugins.md](plugins.md)): `host.ts` (lifecycle, trust,
+  sandboxes, panels), `sandbox/` (the isolated frame/worker bootstrap and runtime, serialised into
+  the sandbox), `rpc.ts` (the message protocol), `bridge.ts` (the API methods, with permission
+  checks), `manage.ts` (install/new/package), `panels.tsx`. `lang/contributed.ts` turns plugin
+  grammars into highlighting. The Rust side (`src-tauri/src/plugins.rs`) installs archives and
+  serves the `fs` and `network` permissions with a path jail and a host allowlist.
 * `ipc/mock.ts` — an in-browser fake backend used when the UI runs outside Tauri
   (`npm run dev` in a normal browser); handy for UI work and screenshot tests.
 

@@ -1,0 +1,26 @@
+{
+  "id": "mason",
+  "name": "HTML::Mason",
+  "version": "1.0.0",
+  "description": "Syntax highlighting for HTML::Mason and Mason 2 components: HTML plus <% %>, <%perl>, <& &>, %-lines and <%args> blocks. Declarative, so it needs no permissions.",
+  "author": "CamelCode examples",
+  "engines": { "camelcode": "^2.0.0" },
+  "contributes": {
+    "languages": [
+      {
+        "id": "mason",
+        "name": "Mason",
+        "extensions": ["mas", "mhtml", "mc", "mi", "mp", "comp"],
+        "filenames": ["autohandler", "dhandler", "Base.mc"],
+        "base": "html",
+        "grammar": "mason.grammar.json",
+        "comment": { "line": "%#", "block": ["<%doc>", "</%doc>"] }
+      }
+    ],
+    "snippets": [
+      { "language": "mason", "label": "args", "detail": "<%args> block", "body": "<%args>\n$${1:name} => ${2:undef}\n</%args>" },
+      { "language": "mason", "label": "init", "detail": "<%init> block", "body": "<%init>\n${1}\n</%init>" },
+      { "language": "mason", "label": "comp", "detail": "Component call", "body": "<& ${1:/path/comp.mi}, ${2:arg} => ${3:value} &>" }
+    ]
+  }
+}

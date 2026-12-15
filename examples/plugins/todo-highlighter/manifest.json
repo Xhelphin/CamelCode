@@ -1,15 +1,28 @@
 {
   "id": "todo-highlighter",
   "name": "TODO Highlighter",
-  "version": "1.0.0",
-  "description": "Example plugin: flags TODO/FIXME/XXX comments as diagnostics, counts them in the status bar, adds a 'List TODOs' command, a snippet and a theme.",
+  "version": "2.0.0",
+  "description": "Flags TODO/FIXME/XXX comments as diagnostics, counts them in the status bar, lists them across a folder, and adds a snippet and a theme.",
+  "author": "CamelCode examples",
   "main": "main.js",
-  "engines": { "camelcode": "^1.0.0" },
-  "permissions": ["exec"],
+  "engines": { "camelcode": "^2.0.0" },
+  "permissions": ["fs"],
   "contributes": {
     "themes": ["midnight-camel.json"],
     "snippets": [
       { "language": "perl", "label": "todo", "detail": "TODO comment", "body": "# TODO(${1:who}): ${2:what}" }
+    ],
+    "commands": [
+      { "id": "list", "title": "List TODOs in Current File", "category": "TODO" },
+      { "id": "folder", "title": "Find TODOs in Folder", "category": "TODO" }
+    ],
+    "menus": [
+      { "location": "projectTree/context", "command": "folder", "when": "folder" },
+      { "location": "editor/context", "command": "list" }
+    ],
+    "settings": [
+      { "key": "tags", "title": "Tags", "type": "list", "default": ["TODO", "FIXME", "XXX"], "description": "One per line. Comments that start with one of these are flagged." },
+      { "key": "severity", "title": "Severity", "type": "select", "default": "info", "options": [{ "value": "info", "label": "Information" }, { "value": "warning", "label": "Warning" }], "description": "How TODOs show up in the Problems panel (FIXME is always a warning)." }
     ]
   }
 }

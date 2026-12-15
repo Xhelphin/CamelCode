@@ -67,6 +67,31 @@ sub log_message {
 
 1;
 `,
+  "/demo/comps/hello.mas": `<%args>
+$name  => 'World'
+@items => ()
+</%args>
+<%doc>
+  Greets the user and lists their items.
+</%doc>
+<div class="greeting">
+  <h1>Hello, <% $name | h %>!</h1>
+% if (@items) {
+  <ul>
+%   for my $item (@items) {
+    <li><& /item.mi, item => $item, selected => 0 &></li>
+%   }
+  </ul>
+% } else {
+  <p class="empty">Nothing here yet.</p>
+% }
+</div>
+<%init>
+# TODO: load items from the session
+my $count = scalar @items;
+$m->comp('/log.mi', msg => "rendered $count items");
+</%init>
+`,
   "/demo/templates/page.tt": `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -139,6 +164,38 @@ function outline(text: string) {
   return { symbols, exports: [], export_ok: [], parents: [], uses: [], summary: null, docs: {} };
 }
 
+// Example plugins from examples/plugins, "installed" in /config/plugins.
+const rawPluginFiles = import.meta.glob("../../examples/plugins/*/**", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const pluginFiles: Record<string, string> = {};
+for (const [k, v] of Object.entries(rawPluginFiles)) pluginFiles[k.replace("../../examples/plugins/", "")] = v;
+
+function mockPluginList() {
+  const ids = new Set(Object.keys(pluginFiles).map((k) => k.split("/")[0]));
+  return [...ids]
+    .filter((id) => pluginFiles[`${id}/manifest.json`])
+    .map((id) => ({ ...JSON.parse(pluginFiles[`${id}/manifest.json`]), dir: `/config/plugins/${id}`, folder: id, readme: pluginFiles[`${id}/README.md`] }));
+}
+
+function mockHttp(req: { url: string; allowed_hosts: string[] }) {
+  const u = new URL(req.url);
+  if (u.protocol !== "https:") throw new Error("only https:// URLs are allowed");
+  if (!req.allowed_hosts.includes(u.hostname)) throw new Error(`host ${u.hostname} is not in the plugin's network.hosts`);
+  const mod = /\/v1\/module\/(.+)$/.exec(u.pathname);
+  if (mod) {
+    const name = decodeURIComponent(mod[1]);
+    if (name.startsWith("My::")) return { status: 404, headers: {}, body: "{}" };
+    return { status: 200, headers: {}, body: JSON.stringify({ name, abstract: name === "JSON::PP" ? "JSON::XS compatible pure-Perl module." : `${name} - a CPAN module`, version: "4.16", distribution: name.replace(/::/g, "-"), author: "ISHIGAKI", date: "2024-05-02T10:00:00" }) };
+  }
+  const rel = /\/v1\/release\/(.+)$/.exec(u.pathname);
+  if (rel) return { status: 200, headers: {}, body: JSON.stringify({ date: "2024-05-02T10:00:00", dependency: [
+    { module: "Scalar::Util", version: "1.08", phase: "runtime", relationship: "requires" },
+    { module: "Carp", version: "0", phase: "runtime", relationship: "requires" },
+    { module: "Test::More", version: "0.88", phase: "test", relationship: "requires" },
+    { module: "Encode", version: "1.98", phase: "runtime", relationship: "requires" },
+  ] }) };
+  return { status: 404, headers: {}, body: "{}" };
+}
+
 const handlers: Record<string, (a: any) => any> = {
   app_info: () => ({ version: "0.1.0", os: "browser", arch: "wasm", pathSeparator: "/" }),
   fs_read_dir: ({ path }) => dirEntries(path),
@@ -161,8 +218,24 @@ const handlers: Record<string, (a: any) => any> = {
   state_read: () => JSON.parse(localStorage.getItem("mock.state") ?? "{}"),
   state_write: ({ value }) => localStorage.setItem("mock.state", JSON.stringify(value)),
   themes_list: () => [],
-  plugins_list: () => [],
-  plugin_read_file: () => "",
+  plugins_list: () => mockPluginList(),
+  plugin_read_file: ({ id, file }) => {
+    const text = pluginFiles[`${id}/${file}`];
+    if (text == null) throw new Error(`${file}: not found`);
+    return text;
+  },
+  plugin_install: () => { throw new Error("Installing needs the desktop app"); },
+  plugin_uninstall: ({ id }) => { for (const k of Object.keys(pluginFiles)) if (k.startsWith(id + "/")) delete pluginFiles[k]; },
+  plugin_scaffold: () => { throw new Error("Creating plugins needs the desktop app"); },
+  plugin_package: () => {},
+  plugin_fs: ({ req }) => {
+    if (!req.roots.some((r: string) => req.path === r || req.path.startsWith(r + "/"))) throw new Error("path is outside the project and the plugin folder");
+    if (req.op === "read") { if (!(req.path in files)) throw new Error("not found"); return files[req.path]; }
+    if (req.op === "write") { files[req.path] = req.content; return null; }
+    if (req.op === "exists") return req.path in files;
+    return dirEntries(req.path).map((e: any) => ({ name: e.name, path: e.path, dir: e.is_dir }));
+  },
+  plugin_http: ({ req }) => mockHttp(req),
   perl_detect: () => [{ path: "/usr/bin/perl", version: "5.38.2", inc: [], perltidy: "/usr/bin/perltidy" }],
   perl_info: () => ({ path: "/usr/bin/perl", version: "5.38.2", inc: ["/demo/lib", "/usr/share/perl5"], perltidy: null, perlcritic: null }),
   perl_check: ({ req }) => {

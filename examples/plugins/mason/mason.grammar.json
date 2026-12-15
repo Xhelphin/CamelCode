@@ -1,0 +1,145 @@
+{
+  "states": {
+    "start": [],
+    "perl": [
+      {
+        "regex": "#.*",
+        "token": "comment"
+      },
+      {
+        "regex": "\"(?:[^\"\\\\]|\\\\.)*\"?",
+        "token": "string"
+      },
+      {
+        "regex": "'(?:[^'\\\\]|\\\\.)*'?",
+        "token": "string"
+      },
+      {
+        "regex": "\\b(?:my|our|local|sub|package|use|no|require|return|if|elsif|else|unless|while|until|for|foreach|last|next|redo|and|or|not|eq|ne|lt|gt|le|ge|cmp)\\b",
+        "token": "keyword"
+      },
+      {
+        "regex": "\\b(?:print|push|pop|shift|unshift|keys|values|each|join|split|map|grep|sort|defined|exists|delete|ref|scalar|sprintf|lc|uc|length|die|warn|wantarray)\\b",
+        "token": "builtin"
+      },
+      {
+        "regex": "\\$m\\b|\\$r\\b|\\$self\\b|\\$\\.\\w+",
+        "token": "variableSpecial"
+      },
+      {
+        "regex": "[$@%]\\{?\\^?\\w+(?:::\\w+)*\\}?",
+        "token": "variable"
+      },
+      {
+        "regex": "\\b[A-Z]\\w*(?:::\\w+)+",
+        "token": "namespace"
+      },
+      {
+        "regex": "\\b\\d[\\d_]*(?:\\.\\d+)?\\b",
+        "token": "number"
+      },
+      {
+        "regex": "->|=>|::|[-+*/=<>!~.&|?:]+",
+        "token": "operator"
+      },
+      {
+        "regex": "[\\w]+(?=\\s*\\()",
+        "token": "function"
+      },
+      {
+        "regex": "[{}()\\[\\];,]",
+        "token": "punctuation"
+      }
+    ],
+    "args": [
+      {
+        "regex": "#.*",
+        "token": "comment"
+      },
+      {
+        "regex": "[$@%]\\.?\\w+",
+        "token": "variable"
+      },
+      {
+        "regex": "=>",
+        "token": "operator"
+      },
+      {
+        "regex": "\\b(?:isa|default|required|is|ro|rw)\\b",
+        "token": "keyword"
+      },
+      {
+        "regex": "\"(?:[^\"\\\\]|\\\\.)*\"?|'(?:[^'\\\\]|\\\\.)*'?",
+        "token": "string"
+      },
+      {
+        "regex": "\\b\\d+\\b",
+        "token": "number"
+      }
+    ],
+    "doc": [
+      {
+        "regex": ".+",
+        "token": "docComment"
+      }
+    ]
+  },
+  "regions": [
+    {
+      "start": "<%doc>",
+      "end": "</%doc>",
+      "state": "doc",
+      "delimiter": "templateKeyword"
+    },
+    {
+      "start": "<%(?:args|attr|flags)>",
+      "end": "</%(?:args|attr|flags)>",
+      "state": "args",
+      "delimiter": "templateKeyword"
+    },
+    {
+      "start": "<%(?:perl|init|once|shared|cleanup|filter|class)>",
+      "end": "</%(?:perl|init|once|shared|cleanup|filter|class)>",
+      "state": "perl",
+      "delimiter": "templateKeyword"
+    },
+    {
+      "start": "<%(?:def|method|after|before|around|augment|override)\\s+[^>]*>",
+      "end": "",
+      "state": "perl",
+      "delimiter": "templateKeyword"
+    },
+    {
+      "start": "</%(?:def|method|after|before|around|augment|override)>",
+      "end": "",
+      "state": "perl",
+      "delimiter": "templateKeyword"
+    },
+    {
+      "start": "<&\\|?",
+      "end": "&>",
+      "state": "perl"
+    },
+    {
+      "start": "</&>",
+      "end": "",
+      "state": "perl"
+    },
+    {
+      "start": "<%",
+      "end": "%>",
+      "state": "perl"
+    },
+    {
+      "start": "^%#",
+      "end": "$",
+      "state": "doc",
+      "delimiter": "comment"
+    },
+    {
+      "start": "^%",
+      "end": "$",
+      "state": "perl"
+    }
+  ]
+}

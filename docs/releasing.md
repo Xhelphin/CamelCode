@@ -23,11 +23,14 @@ Versions before the updater (1.0.0) don't check: users install the first updater
 
 ## One-off setup: the signing key
 
-1. On your own computer, generate a key pair. Choose a password when asked.
+1. On your own computer, generate a key pair. Choose a password when asked. This works from
+   any folder (`npx tauri ...` only works inside the project after `npm install`).
 
    ```bash
-   npx tauri signer generate -w ~/.tauri/camelcode.key
+   npx @tauri-apps/cli signer generate -w ~/.tauri/camelcode.key
    ```
+
+   In Windows PowerShell, write the path as `"$HOME\.tauri\camelcode.key"`.
 
    This writes `~/.tauri/camelcode.key` (private) and `~/.tauri/camelcode.key.pub` (public).
    Keep the private key and its password somewhere safe, such as a password manager: if you

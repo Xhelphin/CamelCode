@@ -143,7 +143,7 @@ export const SETTINGS_SECTIONS: { title: string; items: SettingMeta[] }[] = [
         key: "network.insecureTls",
         label: "Disable TLS certificate verification",
         description:
-          "For proxies that intercept HTTPS with their own certificate. Applies to every web request CamelCode makes, including plugins'. Anyone between you and the server can then read and change the traffic: only turn this on if you need it. Global only; projects can't override it.",
+          "CamelCode already trusts certificates installed on this computer, which covers most company proxies. Turn this on only for a proxy whose certificate isn't installed. Applies to every web request CamelCode makes, including plugins'. Anyone between you and the server can then read and change the traffic: only turn this on if you need it. Global only; projects can't override it.",
         type: "boolean",
       },
     ],

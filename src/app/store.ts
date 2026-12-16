@@ -53,6 +53,16 @@ export interface Notification {
   actions?: { label: string; run: () => void }[];
 }
 
+export interface TerminalTab {
+  key: number;
+  title: string;
+  /** The plugin that opened it, if any. */
+  owner?: string;
+  cwd?: string | null;
+  shell?: string | null;
+  env?: Record<string, string>;
+}
+
 export type BottomPanel = "run" | "debug" | "problems" | "terminal" | "search" | "tests" | "server" | `plugin:${string}`;
 export type LeftPanel = "project" | "structure" | "commit" | `plugin:${string}`;
 
@@ -93,6 +103,8 @@ export interface AppState {
   leftWidth: number;
   bottomPanel: BottomPanel | null;
   bottomHeight: number;
+  terminalTabs: TerminalTab[];
+  activeTerminal: number | null;
 
   runConfigs: RunConfigEntry[];
   selectedRunConfig: string; // "" = current file
@@ -143,6 +155,8 @@ export const useStore = create<AppState>((set) => ({
   leftWidth: 280,
   bottomPanel: null,
   bottomHeight: 260,
+  terminalTabs: [],
+  activeTerminal: null,
   runConfigs: [],
   selectedRunConfig: "",
   runs: [],

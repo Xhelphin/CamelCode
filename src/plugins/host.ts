@@ -58,6 +58,7 @@ const PERMISSION_TEXT: Record<string, string> = {
   exec: "run programs on your computer",
   fs: "read and write files in the open project",
   network: "connect to",
+  terminal: "open terminals and run commands in them",
 };
 
 /** One permission prompt at a time. */

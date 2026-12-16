@@ -4,9 +4,9 @@
 // See docs/plugins.md.
 import type { Diagnostic } from "../ipc/api";
 
-export const API_VERSION = "2.0.0";
+export const API_VERSION = "2.1.0";
 
-export type Permission = "exec" | "fs" | "network";
+export type Permission = "exec" | "fs" | "network" | "terminal";
 export type MenuLocation = "tools" | "editor/context" | "projectTree/context";
 
 export interface ContributedCommand { id: string; title: string; category?: string; keys?: { jetbrains?: string; vscode?: string } }
@@ -59,6 +59,25 @@ export interface PluginManifest {
 
 type Unsubscribe = () => Promise<void>;
 type FileEvent = { path: string; language: string; text: string };
+export interface TerminalOptions {
+  /** Tab title (default "Terminal"). */
+  title?: string;
+  /** Working directory (default: the project root). */
+  cwd?: string;
+  /** Shell program (default: the "terminal.shell" setting, else the system shell). */
+  shell?: string;
+  /** Extra environment variables. */
+  env?: Record<string, string>;
+}
+export interface TerminalHandle {
+  readonly id: number;
+  /** Type text into the shell; a newline is added unless `addNewLine` is false. */
+  sendText(text: string, addNewLine?: boolean): Promise<void>;
+  /** Open the Terminal panel on this tab. */
+  show(): Promise<void>;
+  /** Close the tab and end its shell. */
+  dispose(): Promise<void>;
+}
 type CompletionItem = { label: string; detail?: string; type?: string; insert?: string };
 
 export interface CamelCodeAPI {
@@ -126,6 +145,12 @@ export interface CamelCodeAPI {
   };
   /** Needs the "exec" permission. Runs a program and resolves with its output. */
   exec(program: string, args: string[], opts?: { cwd?: string }): Promise<{ code: number | null; stdout: string; stderr: string }>;
+  /** Needs the "terminal" permission (API 2.1). Tabs in the Terminal panel, with an interactive shell. */
+  terminal: {
+    create(options?: TerminalOptions): Promise<TerminalHandle>;
+    /** Called with the terminal's id when its tab is closed or its shell exits. */
+    onDidClose(fn: (id: number) => void): Promise<Unsubscribe>;
+  };
   events: {
     on(event: "projectOpened" | "activeFileChanged" | "runStarted" | "runExited" | "settingsChanged" | "fsChanged" | "themeChanged", fn: (payload: any) => void): Promise<Unsubscribe>;
   };
@@ -142,7 +167,7 @@ export function validateManifest(m: any): string | null {
   const engine = String(m.engines?.camelcode ?? "");
   if (m.main && !/^\^?2(\.|$)|^>=\s*2/.test(engine)) return `built for plugin API ${engine || "v1"}; it needs "engines": {"camelcode": "^2.0.0"} and the async v2 API (see docs/plugins.md)`;
   if (m.main && (typeof m.main !== "string" || m.main.includes(".."))) return "manifest.main must be a relative path inside the plugin";
-  if (m.permissions && (!Array.isArray(m.permissions) || m.permissions.some((p: any) => !["exec", "fs", "network"].includes(p)))) return 'manifest.permissions may only contain "exec", "fs" and "network"';
+  if (m.permissions && (!Array.isArray(m.permissions) || m.permissions.some((p: any) => !["exec", "fs", "network", "terminal"].includes(p)))) return 'manifest.permissions may only contain "exec", "fs", "network" and "terminal"';
   if (m.permissions?.includes("network") && !(m.network?.hosts?.length > 0)) return 'the "network" permission needs a "network": {"hosts": [...]} list';
   const c = m.contributes ?? {};
   for (const p of c.panels ?? []) {

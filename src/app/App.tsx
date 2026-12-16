@@ -217,10 +217,12 @@ function Workbench() {
   const leftWidth = useStore((s) => s.leftWidth);
   const bottomHeight = useStore((s) => s.bottomHeight);
   const problems = useStore((s) => Object.values(s.diagnostics).flat().filter((d) => d.severity === "error").length);
+  const hasTerminals = useStore((s) => s.terminalTabs.length > 0);
   const [termMounted, setTermMounted] = useState(false);
   useEffect(() => {
-    if (bottom === "terminal") setTermMounted(true);
-  }, [bottom]);
+    // Mount on first show, or as soon as a plugin opens a terminal so its shell starts.
+    if (bottom === "terminal" || hasTerminals) setTermMounted(true);
+  }, [bottom, hasTerminals]);
   return (
     <div className="workbench">
       <div className="stripe left">

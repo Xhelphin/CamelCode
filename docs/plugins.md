@@ -260,7 +260,7 @@ permissions change, or when you re-enable it.
 | Permission | Allows | Limits |
 |---|---|---|
 | `fs` | `api.fs.*` | Only inside the open project and the plugin's own folder. Paths are resolved by the backend (`..` and symlinks cannot escape). Files up to 10 MB. |
-| `network` | `api.net.fetch` | HTTPS only, only to `network.hosts`. Redirects are not followed; cookies are never sent. Responses up to 5 MB, 20 s timeout. |
+| `network` | `api.net.fetch` | HTTPS only, only to `network.hosts`. Redirects are not followed; cookies are never sent. Responses up to 5 MB, 20 s timeout. Requests go through the system proxy (`HTTPS_PROXY`); behind a proxy that re-signs HTTPS, the user can turn on **Settings → Network → Disable TLS certificate verification**. |
 | `exec` | `api.exec` | Runs any program as you. Only allow it for plugins you trust completely. |
 
 ## Language grammars

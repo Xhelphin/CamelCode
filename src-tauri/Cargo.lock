@@ -384,6 +384,7 @@ dependencies = [
  "portable-pty",
  "rayon",
  "regex",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",

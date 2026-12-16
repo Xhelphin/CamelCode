@@ -4,6 +4,7 @@ pub mod debug;
 pub mod fs;
 pub mod git;
 pub mod lsp;
+pub mod net;
 pub mod perl;
 pub mod plugins;
 pub mod run;

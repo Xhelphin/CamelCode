@@ -159,7 +159,9 @@ mod launch_tests {
         std::fs::write(dir.join("script.pl"), "print 1;\n").unwrap();
         let args = ["--flag", "script.pl", "lib", "missing.pl", ""].map(String::from);
         let got = launch_paths_from(args, &dir);
-        let canon = std::fs::canonicalize(&dir).unwrap();
+        // Windows: expect plain `C:\...` paths, not the verbatim `\\?\C:\...` form.
+        let canon = dunce_canonical(&dir).unwrap();
+        assert!(got.iter().all(|p| !p.path.starts_with(r"\\?\")), "{got:?}");
         assert_eq!(
             got,
             vec![

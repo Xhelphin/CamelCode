@@ -12,6 +12,10 @@ import { loadThemeFile } from "../themes/themes";
 import { applyCurrentTheme } from "../app/project";
 import { askInput } from "../app/modal";
 import { relative } from "../app/paths";
+import * as terminals from "../panels/terminals";
+
+/** Most text a plugin may type into a terminal in one call. */
+const MAX_TERMINAL_TEXT = 64 * 1024;
 
 export interface Running {
   manifest: PluginManifest;
@@ -294,6 +298,37 @@ export function makeHandler(r: Running) {
     exec: (program: string, args: string[], opts?: { cwd?: string }) => {
       need(m, "exec");
       return execCapture(String(program), (args ?? []).map(String), opts?.cwd ?? getState().root ?? undefined);
+    },
+
+    "terminal.create": (opts?: { title?: string; cwd?: string; shell?: string; env?: Record<string, string> }) => {
+      need(m, "terminal");
+      if (!isTauri) throw new Error("terminals need the desktop app");
+      const o = opts && typeof opts === "object" ? opts : {};
+      const env: Record<string, string> = {};
+      if (o.env && typeof o.env === "object") for (const [k, v] of Object.entries(o.env)) env[String(k)] = String(v);
+      const key = terminals.openTerminal(
+        { title: String(o.title || "Terminal").slice(0, 60), owner: m.id, cwd: o.cwd ? String(o.cwd) : getState().root, shell: o.shell ? String(o.shell) : null, env },
+        false,
+      );
+      // The plugin's tabs go away with it (disabled, reloaded or uninstalled).
+      const close = () => terminals.closeTerminal(key);
+      const forget = sub(close);
+      return {
+        id: key,
+        sendText: (text: string, addNewLine = true) => {
+          const t = String(text ?? "");
+          if (t.length > MAX_TERMINAL_TEXT) throw new Error(`sendText takes at most ${MAX_TERMINAL_TEXT} characters`);
+          terminals.sendText(key, addNewLine ? `${t}\r` : t);
+        },
+        show: () => terminals.showTerminal(key),
+        dispose: () => forget(),
+      };
+    },
+    "terminal.onDidClose": (fn: any) => {
+      need(m, "terminal");
+      return sub(terminals.onTerminalClosed((key, owner) => {
+        if (owner === m.id) fn(key).catch(() => {});
+      }));
     },
 
     "events.on": (event: string, fn: any) => sub(pluginEvents.on(String(event), (p) => fn(p).catch(() => {}))),

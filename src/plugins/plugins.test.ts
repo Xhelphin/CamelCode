@@ -23,6 +23,7 @@ describe("plugin manifests", () => {
     expect(validateManifest({ ...base, id: "Bad Id" })).toMatch(/id/);
     expect(validateManifest({ ...base, permissions: ["root"] })).toMatch(/permissions/);
     expect(validateManifest({ ...base, permissions: ["network"] })).toMatch(/hosts/);
+    expect(validateManifest({ ...base, permissions: ["terminal", "exec", "fs"] })).toBeNull();
     expect(validateManifest({ ...base, contributes: { panels: [{ id: "p", title: "P", html: "p.html", location: "top" }] } })).toMatch(/panel/);
     expect(validateManifest({ ...base, folder: "y" })).toMatch(/folder/);
   });
@@ -103,5 +104,18 @@ describe("contributed grammars", () => {
     const g: Grammar = { states: { start: [{ regex: "\\w+", token: "keyword" }] }, regions: [{ start: "<x>", end: "" }, { start: "^%", end: "$" }] };
     const { regions } = tokenizeRegions("<x><x>\n%\n%a\n", g);
     expect(regions.length).toBe(4);
+  });
+});
+
+describe("terminal API", () => {
+  it("needs the terminal permission", async () => {
+    const { makeHandler } = await import("./bridge");
+    const running = (permissions: any[]) => ({ manifest: { id: "p", name: "P", version: "1", permissions }, dispose: [], commands: new Map(), panelHandlers: new Map(), postToPanel: () => {}, revealPanel: () => {}, log: () => {} });
+    const h = makeHandler(running([]) as any);
+    expect(h.methods).toContain("terminal.create");
+    expect(() => h.handle("terminal.create", [{}])).toThrow(/"terminal" permission/);
+    expect(() => h.handle("terminal.onDidClose", [() => {}])).toThrow(/"terminal" permission/);
+    // With the permission, the browser build (no PTY) refuses cleanly.
+    expect(() => makeHandler(running(["terminal"]) as any).handle("terminal.create", [{}])).toThrow(/desktop app/);
   });
 });

@@ -193,7 +193,7 @@ const STATUS_TEXT: Record<PluginStatus, string> = {
   unresponsive: "Not responding",
 };
 
-const PERMISSION_LABEL: Record<string, string> = { exec: "Run programs", fs: "Project files", network: "Network" };
+const PERMISSION_LABEL: Record<string, string> = { exec: "Run programs", fs: "Project files", network: "Network", terminal: "Terminal" };
 
 function contributionSummary(m: PluginManifest): string[] {
   const c = m.contributes ?? {};

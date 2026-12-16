@@ -6,7 +6,8 @@ all: everything in `contributes` is declarative. Plugins that do have code run i
 **isolated sandbox** and can only reach your files, programs or the network through permissions
 you approve.
 
-This page describes plugin API **v2** (`"engines": { "camelcode": "^2.0.0" }`).
+This page describes plugin API **v2** (`"engines": { "camelcode": "^2.0.0" }`). API **2.1** adds
+`api.terminal` and the `"terminal"` permission; plugins that use them should ask for `"^2.1.0"`.
 
 - [Quick start](#quick-start)
 - [Installing, updating and sharing](#installing-updating-and-sharing)
@@ -25,6 +26,7 @@ Examples, ready to install, are in [`examples/plugins`](../examples/plugins):
 |---|---|
 | [`mason`](../examples/plugins/mason) | A declarative **language** plugin: HTML::Mason highlighting over HTML, snippets. No code, no permissions. |
 | [`metacpan`](../examples/plugins/metacpan) | A **side panel**, the **network** permission, an editor context-menu item, a keyboard shortcut and settings. |
+| [Claude Code](https://github.com/Xhelphin/CamelCode-ClaudeCode-plugin) (separate repository) | The **terminal** permission: opens a Terminal tab running Claude Code. |
 | [`todo-highlighter`](../examples/plugins/todo-highlighter) | A linter, status-bar item, quick pick, project-tree menu item, the **fs** permission, settings, a theme and a snippet. |
 
 ## Quick start
@@ -89,7 +91,7 @@ reveal its folder, package it or uninstall it.
 | `name`, `version` | Required. |
 | `main` | Optional ES module with code (see below). Leave it out for declarative plugins. |
 | `engines.camelcode` | Required with `main`: `"^2.0.0"`. |
-| `permissions` | Any of `"fs"`, `"network"`, `"exec"`. See [Permissions](#permissions). |
+| `permissions` | Any of `"fs"`, `"network"`, `"exec"`, `"terminal"`. See [Permissions](#permissions). |
 | `network.hosts` | Required with `"network"`. Exact host names, or `*.example.com`. |
 
 ## Contributions
@@ -246,6 +248,7 @@ The full TypeScript definition is in [`src/plugins/api.ts`](../src/plugins/api.t
 | `fs` | `readFile`, `writeFile`, `list`, `exists`. Needs `"fs"`. |
 | `net` | `fetch(url, { method?, headers?, body? })` → `{ status, headers, body }`. Needs `"network"`. |
 | `exec` | `exec(program, args, { cwd? })` → `{ code, stdout, stderr }`. Needs `"exec"`. |
+| `terminal` | `create({ title?, cwd?, shell?, env? })` → `{ id, sendText(text, addNewLine = true), show(), dispose() }`, `onDidClose(fn)`. Needs `"terminal"` (API 2.1). |
 | `events` | `on(name, fn)` for `projectOpened`, `activeFileChanged`, `runStarted`, `runExited`, `settingsChanged`, `fsChanged`, `themeChanged`. |
 
 Every `on…` / `onDid…` method resolves to an async unsubscribe function. Everything a plugin
@@ -262,6 +265,25 @@ permissions change, or when you re-enable it.
 | `fs` | `api.fs.*` | Only inside the open project and the plugin's own folder. Paths are resolved by the backend (`..` and symlinks cannot escape). Files up to 10 MB. |
 | `network` | `api.net.fetch` | HTTPS only, only to `network.hosts`. Redirects are not followed; cookies are never sent. Responses up to 5 MB, 20 s timeout. Requests go through the system proxy (`HTTPS_PROXY`) and trust both the bundled root certificates and those installed on the computer; behind a proxy whose certificate isn't installed, the user can turn on **Settings → Network → Disable TLS certificate verification**. |
 | `exec` | `api.exec` | Runs any program as you. Only allow it for plugins you trust completely. |
+| `terminal` | `api.terminal` | Opens tabs in the Terminal panel and types into their shells, so like `exec` it can run any program as you. Only allow it for plugins you trust completely. |
+
+### Terminals (API 2.1)
+
+`api.terminal.create()` adds a tab to the Terminal panel with an interactive shell (the
+**terminal.shell** setting, or the system shell) started in the project root, or in `cwd`.
+The shell starts as soon as the tab exists; text sent with `sendText` before then is queued.
+The tab is not brought to the front until you call `show()`.
+
+```js
+const term = await api.terminal.create({ title: "Claude Code" });
+await term.sendText("claude");   // types "claude" and Enter
+await term.show();
+await api.terminal.onDidClose((id) => { if (id === term.id) console.log("closed"); });
+```
+
+`onDidClose` reports the plugin's own terminals, once each, when the user closes the tab or its
+shell exits; after that `sendText` throws. A plugin's terminals are closed when it is disabled,
+reloaded or uninstalled. Terminals need the desktop app: in the browser build `create` throws.
 
 ## Language grammars
 

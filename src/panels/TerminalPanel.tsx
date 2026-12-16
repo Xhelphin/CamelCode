@@ -1,41 +1,43 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { api, listen } from "../ipc/api";
-import { useStore, getState } from "../app/store";
+import { useStore, getState, setState, type TerminalTab } from "../app/store";
+import { openTerminal, closeTerminal, terminalAttached, terminalExited } from "./terminals";
 import { Icon } from "../ui/Icon";
 import { cssVar } from "../themes/themes";
 import { dirname } from "../app/paths";
 import { effectiveIncludes } from "../app/project";
 
-interface TermTab { key: number; id: number | null; title: string }
-let counter = 0;
-
 export function TerminalPanel() {
-  const [tabs, setTabs] = useState<TermTab[]>(() => [{ key: ++counter, id: null, title: "Local" }]);
-  const [active, setActive] = useState(tabs[0].key);
+  const tabs = useStore((s) => s.terminalTabs);
+  const active = useStore((s) => s.activeTerminal);
+  // Always keep at least one tab.
+  useEffect(() => {
+    if (!getState().terminalTabs.length) openTerminal({ title: "Local" });
+  }, [tabs.length]);
   return (
     <div className="terminal-panel">
       <div className="panel-toolbar">
         <div className="session-tabs">
           {tabs.map((t) => (
-            <button key={t.key} className={"session-tab" + (t.key === active ? " active" : "")} onClick={() => setActive(t.key)}>
+            <button key={t.key} className={"session-tab" + (t.key === active ? " active" : "")} onClick={() => setState({ activeTerminal: t.key })}>
               <Icon name="terminal" size={12} /> {t.title}
-              <span className="x" onClick={(e) => { e.stopPropagation(); const rest = tabs.filter((x) => x.key !== t.key); setTabs(rest.length ? rest : [{ key: ++counter, id: null, title: "Local" }]); if (active === t.key) setActive((rest[0] ?? { key: counter }).key); }}>×</span>
+              <span className="x" onClick={(e) => { e.stopPropagation(); closeTerminal(t.key); }}>×</span>
             </button>
           ))}
-          <button className="icon-btn" title="New terminal" onClick={() => { const t = { key: ++counter, id: null, title: `Local (${counter})` }; setTabs([...tabs, t]); setActive(t.key); }}><Icon name="plus" /></button>
+          <button className="icon-btn" title="New terminal" onClick={() => openTerminal()}><Icon name="plus" /></button>
         </div>
       </div>
       <div className="terminal-stack">
-        {tabs.map((t) => <TermView key={t.key} visible={t.key === active} />)}
+        {tabs.map((t) => <TermView key={t.key} tab={t} visible={t.key === active} />)}
       </div>
     </div>
   );
 }
 
-function TermView({ visible }: { visible: boolean }) {
+function TermView({ tab, visible }: { tab: TerminalTab; visible: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const settings = useStore((s) => s.settings);
@@ -62,16 +64,25 @@ function TermView({ visible }: { visible: boolean }) {
     const sep = st.perl && /^[A-Za-z]:/.test(st.perl.path) ? ";" : ":";
     (async () => {
       try {
-        id = await api.termOpen(st.root, st.settings["terminal.shell"] || null, term.cols, term.rows, perlDir ? { CAMELCODE_PERL: st.perl!.path, PERL5LIB: effectiveIncludes().join(sep) } : undefined);
+        const perlEnv = perlDir ? { CAMELCODE_PERL: st.perl!.path, PERL5LIB: effectiveIncludes().join(sep) } : undefined;
+        const env = tab.env ? { ...perlEnv, ...tab.env } : perlEnv;
+        id = await api.termOpen(tab.cwd ?? st.root, tab.shell || st.settings["terminal.shell"] || null, term.cols, term.rows, env);
       } catch (e) {
         term.write(`\r\nCould not start a shell: ${e}\r\n`);
+        terminalExited(tab.key);
         return;
       }
       if (disposed) return api.termClose(id);
       unl.push(await listen<{ id: number; data: string }>("term-output", (p) => p.id === id && term.write(p.data)));
-      unl.push(await listen<number>("term-exit", (x) => x === id && term.write("\r\n[process exited]\r\n")));
+      unl.push(await listen<number>("term-exit", (x) => {
+        if (x !== id) return;
+        term.write("\r\n[process exited]\r\n");
+        terminalExited(tab.key);
+      }));
       term.onData((d) => id != null && api.termWrite(id, d));
       term.onResize(({ cols, rows }) => id != null && api.termResize(id, cols, rows));
+      // Send text that was queued for this tab (by a plugin) once its output is being shown.
+      terminalAttached(tab.key, id);
     })();
     const ro = new ResizeObserver(() => {
       try {

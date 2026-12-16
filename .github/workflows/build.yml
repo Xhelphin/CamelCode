@@ -38,6 +38,10 @@ jobs:
 
   bundle:
     needs: test
+    # tauri-action creates the draft release on v* tags and uploads the installers to it.
+    # The repository's default token is read-only.
+    permissions:
+      contents: write
     # Run when the test job passed, or was skipped because this is a development branch.
     if: ${{ !cancelled() && needs.test.result != 'failure' }}
     strategy:

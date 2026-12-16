@@ -1,9 +1,10 @@
 // Editor manager: one CodeMirror view, one EditorState per open file (keeps undo history,
 // selections and scroll position per tab). Also owns save / check / format / navigation.
-import { EditorState, Compartment, type Extension, Transaction } from "@codemirror/state";
+import { EditorState, Compartment, type Extension, Transaction, RangeSetBuilder } from "@codemirror/state";
 import {
   EditorView, keymap, lineNumbers, highlightActiveLineGutter, highlightSpecialChars, drawSelection, dropCursor,
-  rectangularSelection, crosshairCursor, highlightActiveLine, highlightWhitespace, highlightTrailingWhitespace,
+  rectangularSelection, crosshairCursor, highlightWhitespace, highlightTrailingWhitespace,
+  ViewPlugin, Decoration, type DecorationSet, type ViewUpdate,
 } from "@codemirror/view";
 import { indentOnInput, bracketMatching, foldGutter, foldKeymap, indentUnit, codeFolding } from "@codemirror/language";
 import {
@@ -26,6 +27,33 @@ import { effectiveIncludes } from "../app/project";
 import { pluginEvents } from "../plugins/events";
 import { askConfirm, askInput } from "../app/modal";
 import { lspExtensions, lspDidOpen, lspDidChange, lspDidSave, lspDidClose, lspCompletion } from "./lsp";
+
+/**
+ * Like CodeMirror's highlightActiveLine(), but only for empty (collapsed) cursors, as VS Code does.
+ * Themes often use an opaque line-highlight colour, and with drawSelection() the selection layer
+ * sits behind the line elements, so a highlighted line would hide the selection on it.
+ */
+const activeLineDeco = Decoration.line({ class: "cm-activeLine" });
+const activeLineWhenCollapsed = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = this.build(view); }
+  update(u: ViewUpdate) {
+    if (u.docChanged || u.selectionSet || u.viewportChanged) this.decorations = this.build(u.view);
+  }
+  build(view: EditorView): DecorationSet {
+    const builder = new RangeSetBuilder<typeof activeLineDeco>();
+    let last = -1;
+    for (const r of view.state.selection.ranges) {
+      if (!r.empty) continue;
+      const line = view.lineBlockAt(r.head);
+      if (line.from > last) {
+        builder.add(line.from, line.from, activeLineDeco);
+        last = line.from;
+      }
+    }
+    return builder.finish();
+  }
+}, { decorations: (v) => v.decorations });
 
 let view: EditorView | null = null;
 const states = new Map<string, EditorState>();
@@ -187,7 +215,7 @@ function buildExtensions(path: string, language: string): Extension[] {
     bracketMatching(),
     rectangularSelection(),
     crosshairCursor(),
-    highlightActiveLine(),
+    activeLineWhenCollapsed,
     highlightSelectionMatches(),
     search({ top: true }),
     debugLineField,

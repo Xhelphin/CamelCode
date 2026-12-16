@@ -101,6 +101,7 @@ jobs:
             src-tauri/target/**/release/bundle/**/*.deb
             src-tauri/target/**/release/bundle/**/*.rpm
             src-tauri/target/**/release/bundle/**/*.AppImage
+            src-tauri/target/**/release/bundle/**/*.sig
           if-no-files-found: warn
       # Tests run after the upload so the installer is still available if they fail,
       # while a failure still marks the job red.

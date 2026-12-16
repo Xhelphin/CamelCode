@@ -1,6 +1,6 @@
 [package]
 name = "camelcode"
-version = "0.1.0"
+version = "1.0.0"
 description = "CamelCode - a lightweight Perl IDE"
 authors = ["CamelCode contributors"]
 edition = "2021"

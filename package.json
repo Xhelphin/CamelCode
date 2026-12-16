@@ -1,7 +1,7 @@
 {
   "name": "camelcode",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "CamelCode - a lightweight Perl IDE for CGI development",
   "scripts": {

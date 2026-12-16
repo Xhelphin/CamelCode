@@ -36,7 +36,7 @@ export function AboutDialog() {
     <div className="overlay" onMouseDown={() => setState({ dialog: null })}>
       <div className="modal about" onMouseDown={(e) => e.stopPropagation()}>
         <img src="/logo.svg" width={72} height={72} alt="" />
-        <h2>CamelCode 0.1.0</h2>
+        <h2>CamelCode 1.0.0</h2>
         <p>A lightweight IDE for Perl, Template Toolkit and CGI development.</p>
         <p className="muted small">{perl ? `Using perl ${perl.version} at ${perl.path}` : "No Perl interpreter configured"}</p>
         <div className="dialog-buttons"><button className="primary" onClick={() => setState({ dialog: null })}>Close</button></div>

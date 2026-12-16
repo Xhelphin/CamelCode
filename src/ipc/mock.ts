@@ -197,7 +197,7 @@ function mockHttp(req: { url: string; allowed_hosts: string[] }) {
 }
 
 const handlers: Record<string, (a: any) => any> = {
-  app_info: () => ({ version: "0.1.0", os: "browser", arch: "wasm", pathSeparator: "/" }),
+  app_info: () => ({ version: "1.0.0", os: "browser", arch: "wasm", pathSeparator: "/" }),
   launch_paths: () => [],
   fs_read_dir: ({ path }) => dirEntries(path),
   fs_read_file: ({ path }) => {

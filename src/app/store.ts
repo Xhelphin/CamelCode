@@ -175,6 +175,10 @@ export function notify(kind: Notification["kind"], message: string, actions?: No
   return id;
 }
 
+export function updateNotification(id: number, patch: Partial<Omit<Notification, "id">>) {
+  setState((s) => ({ notifications: s.notifications.map((n) => (n.id === id ? { ...n, ...patch } : n)) }));
+}
+
 export function dismiss(id: number) {
   setState((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) }));
 }

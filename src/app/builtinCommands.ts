@@ -7,6 +7,7 @@ import * as editor from "../editor/manager";
 import * as runner from "./runner";
 import { openProject, openPaths, openStandaloneFile, reindex, refreshGit, loadThemes, refreshPerl } from "./project";
 import { askInput } from "./modal";
+import { checkForUpdates } from "./updates";
 import { api, isTauri } from "../ipc/api";
 import { dirname, join, isAbsolute } from "./paths";
 import { reloadPlugins } from "../plugins/host";
@@ -157,6 +158,7 @@ export function registerBuiltinCommands() {
     { id: "tools.installPlugin", title: "Install Plugin…", category: "Tools", run: () => installPlugin() },
     { id: "tools.newPlugin", title: "New Plugin…", category: "Tools", run: () => newPlugin() },
     { id: "tools.packagePlugin", title: "Package Plugin as .zip…", category: "Tools", run: () => packagePlugin() },
+    { id: "help.checkUpdates", title: "Check for Updates…", category: "Help", run: () => checkForUpdates(true) },
     { id: "help.about", title: "About CamelCode", category: "Help", run: () => setState({ dialog: { kind: "about" } }) },
   ];
   for (const c of cmds) registerCommand(c as any);

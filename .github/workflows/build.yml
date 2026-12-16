@@ -63,12 +63,30 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
       - run: npm ci
+      # Signed updater bundles and latest.json, once the signing key is in the repository
+      # secrets (TAURI_SIGNING_PRIVATE_KEY / _PASSWORD; see docs/releasing.md). Without it the
+      # build still works, just without in-app updates.
+      - name: Updater signing
+        id: updater
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        # Signing also needs the public key in tauri.conf.json (plugins.updater.pubkey).
+        run: |
+          PUBKEY=$(node -p "require('./src-tauri/tauri.conf.json').plugins.updater.pubkey")
+          if [ -n "$KEY" ] && [ -n "$PUBKEY" ]; then echo "args=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
+          elif [ -n "$KEY" ]; then echo "::warning::plugins.updater.pubkey is empty in tauri.conf.json: building without in-app update files"
+          else echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: building without in-app update files"; fi
       - uses: tauri-apps/tauri-action@v0
         id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          args: ${{ matrix.platform == 'macos-latest' && '--target universal-apple-darwin' || '' }}
+          args: ${{ matrix.platform == 'macos-latest' && '--target universal-apple-darwin' || '' }} ${{ steps.updater.outputs.args }}
+          # latest.json: the NSIS installer is per-user, so it updates without an admin prompt.
+          updaterJsonPreferNsis: true
           # On a v* tag, create a draft release with the bundles attached.
           tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && 'CamelCode __VERSION__' || '' }}

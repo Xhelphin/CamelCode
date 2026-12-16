@@ -100,7 +100,7 @@ const MENUS: { title: string; items: (string | "-")[] }[] = [
   { title: "Code", items: ["code.reformat", "code.check"] },
   { title: "Run", items: ["run.run", "run.debug", "run.rerun", "run.stop", "-", "debug.continue", "debug.pause", "debug.stepOver", "debug.stepInto", "debug.stepOut", "code.toggleBreakpoint", "-", "run.tests", "run.testFile", "-", "run.cgiServer", "run.configurations"] },
   { title: "Tools", items: ["tools.reindex", "tools.refreshGit", "-", "tools.themesFolder", "tools.reloadThemes", "tools.pluginsFolder", "tools.reloadPlugins"] },
-  { title: "Help", items: ["help.about"] },
+  { title: "Help", items: ["help.checkUpdates", "-", "help.about"] },
 ];
 
 function MenuBar() {

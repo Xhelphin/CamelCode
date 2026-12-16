@@ -39,5 +39,16 @@
     "category": "DeveloperTool",
     "shortDescription": "Perl IDE",
     "longDescription": "CamelCode is a lightweight IDE for Perl, Template Toolkit and CGI development."
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/xhelphin/camelcode/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

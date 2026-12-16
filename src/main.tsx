@@ -8,6 +8,7 @@ import { initRunnerEvents } from "./app/runner";
 import { loadPlugins } from "./plugins/host";
 import { getState } from "./app/store";
 import { saveAll } from "./editor/manager";
+import { checkForUpdates } from "./app/updates";
 
 async function boot() {
   if (!isTauri) {
@@ -29,6 +30,8 @@ async function boot() {
   }
   // After the project so a permission prompt never holds up startup.
   void loadPlugins();
+  // Release builds only: a dev build's version would always look out of date.
+  if (isTauri && import.meta.env.PROD && getState().settings["updates.checkOnStartup"]) setTimeout(() => void checkForUpdates(false), 3000);
   window.addEventListener("blur", () => {
     if (getState().settings["files.autoSave"] === "onFocusChange") saveAll();
   });

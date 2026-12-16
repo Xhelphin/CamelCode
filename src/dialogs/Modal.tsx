@@ -11,7 +11,7 @@ export function ModalHost() {
     <div className="overlay modal-overlay" onMouseDown={() => closeModal(null)}>
       <form className="modal" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); closeModal(modal.kind === "input" ? value : modal.buttons?.find((b) => b.primary)?.value ?? "ok"); }}>
         <div className="dialog-title">{modal.title}</div>
-        {modal.message && <p>{modal.message}</p>}
+        {modal.message && <p style={{ whiteSpace: "pre-wrap", maxHeight: "40vh", overflow: "auto" }}>{modal.message}</p>}
         {modal.kind === "input" && <input autoFocus value={value} placeholder={modal.placeholder} onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} onKeyDown={(e) => e.key === "Escape" && closeModal(null)} />}
         <div className="dialog-buttons">
           {modal.kind === "input" ? (

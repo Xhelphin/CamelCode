@@ -34,6 +34,7 @@ export interface Settings {
   "cgi.docroot": string;
   "plugins.disabled": string[];
   "network.insecureTls": boolean;
+  "updates.checkOnStartup": boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -70,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   "cgi.docroot": "",
   "plugins.disabled": [],
   "network.insecureTls": false,
+  "updates.checkOnStartup": true,
 };
 
 export type SettingKey = keyof Settings;
@@ -146,6 +148,7 @@ export const SETTINGS_SECTIONS: { title: string; items: SettingMeta[] }[] = [
           "CamelCode already trusts certificates installed on this computer, which covers most company proxies. Turn this on only for a proxy whose certificate isn't installed. Applies to every web request CamelCode makes, including plugins'. Anyone between you and the server can then read and change the traffic: only turn this on if you need it. Global only; projects can't override it.",
         type: "boolean",
       },
+      { key: "updates.checkOnStartup", label: "Check for updates when CamelCode starts", description: "You are asked before anything is downloaded. Help → Check for Updates… checks at any time.", type: "boolean" },
     ],
   },
 ];

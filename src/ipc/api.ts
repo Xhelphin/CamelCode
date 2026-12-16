@@ -49,6 +49,8 @@ export interface Frame { package: string; file: string; line: number; sub: strin
 
 export const api = {
   appInfo: () => invoke<{ version: string; os: string; arch: string; pathSeparator: string }>("app_info"),
+  updateCheck: () => invoke<{ version: string; current_version: string; notes: string | null; date: string | null } | null>("update_check"),
+  updateInstall: () => invoke<void>("update_install"),
   launchPaths: () => invoke<{ path: string; is_dir: boolean }[]>("launch_paths"),
   // files
   readDir: (path: string) => invoke<DirEntry[]>("fs_read_dir", { path }),

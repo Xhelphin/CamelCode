@@ -34,6 +34,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-native-certs = "0.8"
 webpki-roots = "0.26"
 url = "2"
+tauri-plugin-updater = "2.14"  # pinned to a minor: updater.rs uses configure_client (reqwest)
 
 [dev-dependencies]
 tempfile = "3"

@@ -16,22 +16,24 @@ import { QuickPick } from "../dialogs/QuickPick";
 import { SettingsDialog } from "../dialogs/SettingsDialog";
 import { RunConfigsDialog } from "../dialogs/RunConfigsDialog";
 import { ModalHost, AboutDialog } from "../dialogs/Modal";
-import { Icon, Badge } from "../ui/Icon";
+import { Icon, Badge, FileIcon } from "../ui/Icon";
 import { PluginPanelFrame } from "../plugins/panels";
-import { openProject } from "./project";
-import { pickFolder } from "./builtinCommands";
+import { openProject, openStandaloneFile } from "./project";
+import { pickFolder, pickFile } from "./builtinCommands";
 import { saveRunConfigs } from "./project";
 import { LANGUAGE_NAMES } from "../lang/index";
 import { basename } from "./paths";
 
 export function App() {
   const root = useStore((s) => s.root);
+  // Single-file mode: no project, but files open in tabs.
+  const hasTabs = useStore((s) => s.tabs.length > 0);
   const dialog = useStore((s) => s.dialog);
   useGlobalKeys();
   return (
     <div className="app">
       <TitleBar />
-      {root ? <Workbench /> : <Welcome />}
+      {root || hasTabs ? <Workbench /> : <Welcome />}
       <StatusBar />
       <Notifications />
       {dialog && ["palette", "gotoFile", "gotoSymbol", "everywhere", "pick"].includes(dialog.kind) && <QuickPick key={dialog.kind + JSON.stringify(dialog.data ?? {})} />}
@@ -91,7 +93,7 @@ function useGlobalKeys() {
 }
 
 const MENUS: { title: string; items: (string | "-")[] }[] = [
-  { title: "File", items: ["file.openFolder", "file.newFile", "file.newFolder", "-", "file.save", "file.saveAll", "-", "file.closeTab", "file.closeAll", "file.closeProject", "-", "file.settings"] },
+  { title: "File", items: ["file.openFolder", "file.openFile", "file.newFile", "file.newFolder", "-", "file.save", "file.saveAll", "-", "file.closeTab", "file.closeAll", "file.closeProject", "-", "file.settings"] },
   { title: "Edit", items: ["edit.find", "edit.replace", "-", "edit.findInFiles", "edit.replaceInFiles"] },
   { title: "View", items: ["nav.commandPalette", "-", "view.project", "view.structure", "view.commit", "-", "view.run", "view.debug", "view.problems", "view.tests", "view.terminal", "view.search", "view.server", "-", "view.togglePanel"] },
   { title: "Navigate", items: ["nav.searchEverywhere", "nav.gotoFile", "nav.gotoSymbol", "nav.fileStructure", "nav.recentFiles", "nav.gotoLine", "-", "nav.gotoDefinition", "nav.back", "nav.forward"] },
@@ -161,8 +163,9 @@ function TitleBar() {
           {git && <div className="branch-chip" onClick={() => setState({ leftPanel: "commit" })}><Icon name="git" size={13} /> {git.branch}</div>}
         </>
       )}
+      {!root && active && !active.startsWith("diff:") && <div className="project-name" title={active}>{basename(active)}</div>}
       <div className="spacer" />
-      {root && (
+      {(root || active) && (
         <div className="run-controls">
           <select value={selected} onChange={(e) => { if (e.target.value === "__edit") return setState({ dialog: { kind: "runConfigs" } }); setState({ selectedRunConfig: e.target.value }); saveRunConfigs(); }} title="Run configuration">
             <option value="">Current File{active && !active.startsWith("diff:") ? ` (${basename(active)})` : ""}</option>
@@ -195,7 +198,17 @@ const BOTTOM: { id: BottomPanel; icon: string; title: string }[] = [
   { id: "server", icon: "server", title: "CGI Server" },
 ];
 
+function NoFolder() {
+  return (
+    <div className="panel-empty">
+      <p>No folder is open.</p>
+      <button onClick={() => pickFolder()}><Icon name="folder" /> Open Folder…</button>
+    </div>
+  );
+}
+
 function Workbench() {
+  const root = useStore((s) => s.root);
   const pluginPanels = useStore((s) => s.pluginPanels);
   const sidePlugins = pluginPanels.filter((p) => p.location === "side");
   const bottomPlugins = pluginPanels.filter((p) => p.location === "bottom");
@@ -246,7 +259,7 @@ function Workbench() {
             <div className="panel-header">{LEFT.find((p) => p.id === left)?.title ?? sidePlugins.find((p) => `plugin:${p.key}` === left)?.title ?? ""}</div>
             <div className="panel-content">
               {left.startsWith("plugin:") && <PluginPanelFrame panelKey={left.slice(7)} />}
-              {left === "project" && <ProjectTree />}
+              {left === "project" && (root ? <ProjectTree /> : <NoFolder />)}
               {left === "structure" && <Structure />}
               {left === "commit" && <CommitPanel />}
             </div>
@@ -374,6 +387,7 @@ function Notifications() {
 
 function Welcome() {
   const recent = useStore((s) => s.recent);
+  const recentFiles = useStore((s) => s.recentFiles);
   const perl = useStore((s) => s.perl);
   const perlError = useStore((s) => s.perlError);
   return (
@@ -384,6 +398,7 @@ function Welcome() {
         <p className="muted">A lightweight IDE for Perl, Template Toolkit and CGI</p>
         <div className="welcome-actions">
           <button className="primary big" onClick={() => pickFolder()}><Icon name="folder" /> Open Folder…</button>
+          <button className="big" onClick={() => pickFile()}><Icon name="file" /> Open File…</button>
           <button className="big" onClick={() => runCommand("file.settings")}><Icon name="settings" /> Settings</button>
         </div>
         <div className={"perl-status " + (perl ? "ok" : "bad")}>
@@ -395,6 +410,16 @@ function Welcome() {
             {recent.map((r) => (
               <div key={r} className="recent-item" onClick={() => openProject(r)}>
                 <Icon name="folder" /> <b>{basename(r)}</b> <span className="muted">{r}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {recentFiles.length > 0 && (
+          <div className="recent">
+            <div className="section-title">Recent files</div>
+            {recentFiles.map((r) => (
+              <div key={r} className="recent-item" onClick={() => openStandaloneFile(r)}>
+                <FileIcon name={basename(r)} /> <b>{basename(r)}</b> <span className="muted">{r}</span>
               </div>
             ))}
           </div>

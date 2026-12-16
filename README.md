@@ -8,6 +8,11 @@ IDEs (PyCharm, WebStorm), built with [Tauri](https://tauri.app) so it stays smal
 
 ## Features
 
+**Projects & files**
+- Open a folder as a project, or open individual files (**File → Open File…**) without one. With no folder open the workbench runs in single-file mode: running, debugging, syntax checks, completion and formatting work on the file, while project features (tree, git, tests, CGI server, Find in Files) wait until a folder is opened
+- Pass paths on the command line: `camelcode script.pl` opens the file, `camelcode ~/my-project` opens the folder
+- Recent projects and recent files on the Welcome screen
+
 **Perl**
 - Configurable interpreter (auto-detects system Perl, Strawberry/ActivePerl, Homebrew, perlbrew, plenv), per-project override
 - Module discovery across `@INC` plus your project's `lib/`, `local/lib/perl5/`, `cgi-bin/` and any extra include paths — custom modules resolve, so they don't show false errors
@@ -86,6 +91,7 @@ discovery, CGI runs, TAP parsing and a full debugger session).
 
 | Action | JetBrains keymap | VS Code keymap |
 |---|---|---|
+| Open Folder / Open File | Ctrl+Shift+O / Ctrl+Alt+O | Ctrl+O / Ctrl+Alt+O |
 | Search Everywhere | Shift Shift | Shift Shift |
 | Find Action / Command Palette | Ctrl+Shift+A | Ctrl+Shift+P, F1 |
 | Go to File | Ctrl+Shift+N | Ctrl+P |

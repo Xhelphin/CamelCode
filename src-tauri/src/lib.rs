@@ -23,6 +23,48 @@ fn app_info() -> serde_json::Value {
     })
 }
 
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct LaunchPath {
+    pub path: String,
+    pub is_dir: bool,
+}
+
+/// Turn command-line arguments into absolute paths of existing files and folders.
+/// Flags (anything starting with `-`) and paths that don't exist are skipped.
+pub fn launch_paths_from<I: IntoIterator<Item = String>>(args: I, cwd: &std::path::Path) -> Vec<LaunchPath> {
+    args.into_iter()
+        .filter(|a| !a.is_empty() && !a.starts_with('-'))
+        .filter_map(|a| {
+            let p = std::path::PathBuf::from(&a);
+            let p = if p.is_absolute() { p } else { cwd.join(p) };
+            let p = dunce_canonical(&p)?;
+            Some(LaunchPath { is_dir: p.is_dir(), path: p.to_string_lossy().into_owned() })
+        })
+        .collect()
+}
+
+fn dunce_canonical(p: &std::path::Path) -> Option<std::path::PathBuf> {
+    let c = std::fs::canonicalize(p).ok()?;
+    // Strip Windows' verbatim prefix (\\?\C:\...) so paths match the rest of the app.
+    #[cfg(windows)]
+    {
+        let s = c.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            if !rest.starts_with("UNC\\") {
+                return Some(std::path::PathBuf::from(rest));
+            }
+        }
+    }
+    Some(c)
+}
+
+/// Files and folders passed on the command line (`camelcode script.pl`).
+#[tauri::command]
+fn launch_paths() -> Vec<LaunchPath> {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    launch_paths_from(std::env::args().skip(1), &cwd)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -37,6 +79,7 @@ pub fn run() {
         .manage(lsp::LspState::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
+            launch_paths,
             fs::fs_read_dir,
             fs::fs_read_file,
             fs::fs_write_file,
@@ -103,4 +146,27 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running CamelCode");
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+
+    #[test]
+    fn launch_paths_resolve_files_and_dirs() {
+        let dir = std::env::temp_dir().join(format!("camelcode-launch-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        std::fs::write(dir.join("script.pl"), "print 1;\n").unwrap();
+        let args = ["--flag", "script.pl", "lib", "missing.pl", ""].map(String::from);
+        let got = launch_paths_from(args, &dir);
+        let canon = std::fs::canonicalize(&dir).unwrap();
+        assert_eq!(
+            got,
+            vec![
+                LaunchPath { path: canon.join("script.pl").to_string_lossy().into(), is_dir: false },
+                LaunchPath { path: canon.join("lib").to_string_lossy().into(), is_dir: true },
+            ]
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

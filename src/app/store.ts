@@ -70,6 +70,8 @@ export interface PluginPanelInfo { key: string; plugin: string; id: string; titl
 export interface AppState {
   root: string | null;
   recent: string[];
+  /** Files opened on their own (outside a project), most recent first. */
+  recentFiles: string[];
   tabs: Tab[];
   active: string | null;
   cursor: { line: number; col: number; selected: number };
@@ -123,6 +125,7 @@ let notifyId = 0;
 export const useStore = create<AppState>((set) => ({
   root: null,
   recent: [],
+  recentFiles: [],
   tabs: [],
   active: null,
   cursor: { line: 1, col: 1, selected: 0 },

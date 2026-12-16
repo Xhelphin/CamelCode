@@ -20,7 +20,7 @@ export function effectiveIncludes(): string[] {
 
 export async function loadGlobal() {
   const [global, state] = await Promise.all([api.loadGlobalSettings().catch(() => ({})), api.stateRead().catch(() => ({}))]);
-  setState({ globalSettings: global, recent: state.recent ?? [], leftWidth: state.leftWidth ?? 280, bottomHeight: state.bottomHeight ?? 260 });
+  setState({ globalSettings: global, recent: state.recent ?? [], recentFiles: state.recentFiles ?? [], leftWidth: state.leftWidth ?? 280, bottomHeight: state.bottomHeight ?? 260 });
   recomputeSettings();
   await loadThemes();
   setLspDiagnosticsSink((path, diags) =>
@@ -141,6 +141,33 @@ export async function openProject(root: string) {
   pluginEvents.emit("projectOpened", { root });
 }
 
+/** Open a single file. Inside a project it is just another tab; without one the
+ *  workbench runs in single-file mode (no tree, git, tests or indexing of a root). */
+export async function openStandaloneFile(path: string) {
+  path = normalize(path);
+  const hadProject = !!getState().root;
+  const firstTab = getState().tabs.length === 0;
+  await editor.openFile(path);
+  if (!getState().tabs.some((t) => t.path === path)) return; // failed to open
+  if (hadProject) return;
+  const recentFiles = [path, ...getState().recentFiles.filter((r) => r !== path)].slice(0, 15);
+  setState({ recentFiles });
+  persistGlobalState();
+  if (firstTab) {
+    // No project tree to show: start on the file's structure instead.
+    if (getState().leftPanel === "project") setState({ leftPanel: "structure" });
+    if (!getState().index) reindex();
+    startLsp();
+  }
+}
+
+/** Open paths from a dialog or the command line: folders as projects, files as tabs. */
+export async function openPaths(paths: { path: string; is_dir?: boolean }[]) {
+  const dirs = paths.filter((p) => p.is_dir);
+  if (dirs.length) await openProject(dirs[0].path);
+  for (const p of paths) if (!p.is_dir) await openStandaloneFile(p.path);
+}
+
 let fsTimer = 0;
 const changedPaths = new Set<string>();
 async function onFsChange() {
@@ -176,7 +203,7 @@ export async function refreshGit() {
 
 export function persistGlobalState() {
   const s = getState();
-  api.stateWrite({ recent: s.recent, leftWidth: s.leftWidth, bottomHeight: s.bottomHeight }).catch(() => {});
+  api.stateWrite({ recent: s.recent, recentFiles: s.recentFiles, leftWidth: s.leftWidth, bottomHeight: s.bottomHeight }).catch(() => {});
 }
 
 let wsTimer = 0;
@@ -201,6 +228,8 @@ export function saveRunConfigs() {
 // Persist workspace whenever tabs/breakpoints change.
 useStore.subscribe((s, prev) => {
   if (s.tabs !== prev.tabs || s.active !== prev.active || s.breakpoints !== prev.breakpoints) persistWorkspaceSoon();
+  // Single-file mode: the window is named after the file being edited.
+  if (!s.root && (s.active !== prev.active || prev.root)) document.title = s.active && !s.active.startsWith("diff:") ? `${basename(s.active)} – CamelCode` : "CamelCode";
   if (s.leftWidth !== prev.leftWidth || s.bottomHeight !== prev.bottomHeight) {
     clearTimeout(layoutTimer);
     layoutTimer = window.setTimeout(persistGlobalState, 500);

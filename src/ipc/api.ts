@@ -49,6 +49,7 @@ export interface Frame { package: string; file: string; line: number; sub: strin
 
 export const api = {
   appInfo: () => invoke<{ version: string; os: string; arch: string; pathSeparator: string }>("app_info"),
+  launchPaths: () => invoke<{ path: string; is_dir: boolean }[]>("launch_paths"),
   // files
   readDir: (path: string) => invoke<DirEntry[]>("fs_read_dir", { path }),
   readFile: (path: string) => invoke<FileContent>("fs_read_file", { path }),

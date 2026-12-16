@@ -5,7 +5,7 @@ import { registerCommand } from "./commands";
 import { getState, setState, notify, type BottomPanel, type LeftPanel } from "./store";
 import * as editor from "../editor/manager";
 import * as runner from "./runner";
-import { openProject, reindex, refreshGit, loadThemes, refreshPerl } from "./project";
+import { openProject, openPaths, openStandaloneFile, reindex, refreshGit, loadThemes, refreshPerl } from "./project";
 import { askInput } from "./modal";
 import { api, isTauri } from "../ipc/api";
 import { dirname, join, isAbsolute } from "./paths";
@@ -33,6 +33,24 @@ export async function pickFolder() {
   }
   const dir = await openDialog({ directory: true, multiple: false, title: "Open Project Folder" });
   if (typeof dir === "string") openProject(dir);
+}
+
+const FILE_FILTERS = [
+  { name: "Perl / Template Toolkit", extensions: ["pl", "pm", "t", "cgi", "psgi", "pod", "tt", "tt2", "tmpl", "html"] },
+  { name: "All files", extensions: ["*"] },
+];
+
+export async function pickFile() {
+  if (!isTauri) {
+    const p = await askInput("Open file", "/demo/", { placeholder: "/path/to/script.pl" });
+    if (p) openStandaloneFile(p);
+    return;
+  }
+  const st = getState();
+  const defaultPath = st.active && !st.active.startsWith("diff:") ? dirname(st.active) : st.root ?? undefined;
+  const picked = await openDialog({ directory: false, multiple: true, title: "Open File", filters: FILE_FILTERS, defaultPath });
+  const list = picked == null ? [] : Array.isArray(picked) ? picked : [picked];
+  await openPaths(list.map((path) => ({ path, is_dir: false })));
 }
 
 export async function newFile(dir?: string) {
@@ -64,7 +82,8 @@ export function registerBuiltinCommands() {
   const cmds = [
     // ---- File
     { id: "file.openFolder", title: "Open Folder…", category: "File", keys: { vscode: "Mod-o", jetbrains: "Mod-Shift-o" }, run: pickFolder },
-    { id: "file.newFile", title: "New File…", category: "File", keys: { vscode: "Mod-n", jetbrains: "Mod-Alt-n" }, when: hasProject, run: () => newFile() },
+    { id: "file.openFile", title: "Open File…", category: "File", keys: { vscode: "Mod-Alt-o", jetbrains: "Mod-Alt-o" }, run: pickFile },
+    { id: "file.newFile", title: "New File…", category: "File", keys: { vscode: "Mod-n", jetbrains: "Mod-Alt-n" }, when: () => hasProject() || hasEditor(), run: () => newFile() },
     { id: "file.newFolder", title: "New Folder…", category: "File", when: hasProject, run: () => newFolder() },
     { id: "file.save", title: "Save", category: "File", keys: { vscode: "Mod-s", jetbrains: "Mod-s" }, when: hasEditor, run: () => editor.saveFile() },
     { id: "file.saveAll", title: "Save All", category: "File", keys: { vscode: "Mod-Alt-s", jetbrains: "Mod-Shift-s" }, run: () => editor.saveAll() },

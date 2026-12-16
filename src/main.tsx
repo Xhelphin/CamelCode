@@ -1,9 +1,9 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
 import "./styles.css";
-import { isTauri } from "./ipc/api";
+import { api, isTauri } from "./ipc/api";
 import { registerBuiltinCommands } from "./app/builtinCommands";
-import { loadGlobal, openProject } from "./app/project";
+import { loadGlobal, openProject, openPaths } from "./app/project";
 import { initRunnerEvents } from "./app/runner";
 import { loadPlugins } from "./plugins/host";
 import { getState } from "./app/store";
@@ -20,8 +20,13 @@ async function boot() {
   await loadGlobal();
   await initRunnerEvents();
   const params = new URLSearchParams(location.search);
-  const initial = params.get("project") ?? (getState().recent[0] && params.get("restore") !== "0" ? getState().recent[0] : null);
-  if (initial) await openProject(initial).catch(() => {});
+  // `camelcode script.pl` / `camelcode ~/project`: open what was asked for instead of the last project.
+  const launch = await api.launchPaths().catch(() => []);
+  if (launch.length) await openPaths(launch).catch(() => {});
+  else {
+    const initial = params.get("project") ?? (getState().recent[0] && params.get("restore") !== "0" ? getState().recent[0] : null);
+    if (initial) await openProject(initial).catch(() => {});
+  }
   // After the project so a permission prompt never holds up startup.
   void loadPlugins();
   window.addEventListener("blur", () => {

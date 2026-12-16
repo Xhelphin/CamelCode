@@ -210,10 +210,13 @@ When it first starts a plugin, CamelCode checks that the sandbox really is isola
 webview. Some webviews (WebView2 on Windows) copy the app's IPC helpers such as
 `__TAURI_INTERNALS__` into child frames as properties that cannot be deleted; CamelCode then
 replaces every function reachable from them with a stub and freezes them, and the plugin manager
-reports them as disabled. A sandbox is refused if a native message channel
+reports them as disabled. Some helpers (wry's frozen `ipc`, for example) can't be stubbed either;
+they are left in place only when they have nothing to talk to: the native message channels in the
+frame are stubbed as well as removed, so even a reference a helper captured earlier is dead, and
+the CSP refuses the IPC endpoint. A sandbox or panel is refused if a native message channel
 (`chrome.webview`, `webkit.messageHandlers`) is still callable, if requests to the IPC endpoint
-are not blocked, if the parent window is reachable, or if helpers could not be disabled and the
-plugin would have to run in the frame rather than a worker. If the check fails, code plugins are
+are not blocked, if the parent window is reachable, or if helpers could not be disabled while a
+channel they could use survives. If the check fails, code plugins are
 not started, and the plugin manager says why. Declarative plugins
 are not affected. The manager also shows whether plugins run in a worker or, on webviews that
 cannot apply the policy to workers, in the sandboxed frame itself; in that case a plugin stuck in

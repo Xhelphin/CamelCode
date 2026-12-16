@@ -103,6 +103,11 @@ jobs:
             src-tauri/target/**/release/bundle/**/*.AppImage
             src-tauri/target/**/release/bundle/**/*.sig
           if-no-files-found: warn
+      # The installed app rejects updates not signed by the key in tauri.conf.json: fail here
+      # if the signing secret doesn't match it, rather than ship an update nobody can install.
+      - name: Verify updater signatures
+        if: steps.updater.outputs.args != ''
+        run: node scripts/verify-updater-signatures.mjs src-tauri/target
       # Tests run after the upload so the installer is still available if they fail,
       # while a failure still marks the job red.
       - name: Frontend tests (Windows/macOS)

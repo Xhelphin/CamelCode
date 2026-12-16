@@ -4,6 +4,7 @@ pub mod debug;
 pub mod fs;
 pub mod git;
 pub mod lsp;
+pub mod net;
 pub mod perl;
 pub mod plugins;
 pub mod run;
@@ -11,6 +12,7 @@ pub mod search;
 pub mod settings;
 pub mod terminal;
 pub mod tests;
+pub mod updater;
 pub mod util;
 
 #[tauri::command]
@@ -70,6 +72,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::UpdateState::default())
         .manage(fs::WatchState::default())
         .manage(perl::index::IndexState::default())
         .manage(run::RunState::default())
@@ -105,6 +109,8 @@ pub fn run() {
             plugins::plugin_package,
             plugins::plugin_fs,
             plugins::plugin_http,
+            updater::update_check,
+            updater::update_install,
             perl::detect::perl_detect,
             perl::detect::perl_info,
             perl::check::perl_check,

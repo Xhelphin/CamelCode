@@ -15,7 +15,7 @@ import { pluginEvents } from "./events";
 import { API_VERSION, validateManifest, type PluginManifest } from "./api";
 import { HostEndpoint } from "./rpc";
 import { makeHandler, type Running } from "./bridge";
-import { sandboxSrcdoc, panelSrcdoc, inlinePanelAssets, type IpcReport } from "./sandbox/bootstrap";
+import { sandboxSrcdoc, panelSrcdoc, inlinePanelAssets, liveIsInert, type IpcReport } from "./sandbox/bootstrap";
 import { registerContributedLanguage } from "../lang/contributed";
 import { refreshEditorLanguages } from "../editor/manager";
 
@@ -262,7 +262,15 @@ async function startCode(inst: Instance) {
             if (!info.parentBlocked) return block(inst, "the sandbox can access the IDE window");
             if (info.removed?.length) inst.log("info", `removed objects the webview injected into the sandbox: ${info.removed.join(", ")}`);
             if (info.neutralised?.length) inst.log("info", `disabled objects the webview injected into the sandbox: ${info.neutralised.join(", ")}`);
-            if (info.live?.length) inst.log("warn", `could not disable injected objects: ${info.live.join(", ")} (plugin code must run in a worker)`);
+            if (info.live?.length) {
+              const inert = liveIsInert(info);
+              inst.log(
+                inert ? "info" : "warn",
+                inert
+                  ? `injected objects could not be stubbed but have no IPC channel left to use: ${info.live.join(", ")}`
+                  : `could not disable injected objects: ${info.live.join(", ")} (plugin code must run in a worker)`,
+              );
+            }
             break;
           }
           case "ready": {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scrubIpc, deferScripts, panelSrcdoc } from "./bootstrap";
+import { scrubIpc, liveIsInert, deferScripts, panelSrcdoc } from "./bootstrap";
 
 /** A window-like object with Tauri's objects defined the way WebView2 leaves them in a frame. */
 function fakeWindow() {
@@ -64,6 +64,37 @@ describe("scrubIpc", () => {
     const r = scrubIpc(w);
     expect(r.live.sort()).toEqual(["__TAURI_INTERNALS__", "ipc"]);
     expect(r.transports).toEqual(["chrome.webview"]);
+  });
+
+  it("treats frozen helpers as inert once the channel they call is stubbed (WebView2 panels)", () => {
+    let sent = 0;
+    const w: any = { chrome: {} };
+    // wry/Tauri: frozen helpers that look the channel up on every call.
+    Object.defineProperty(w, "ipc", { value: Object.freeze({ postMessage: (m: any) => w.chrome.webview?.postMessage(m) }), configurable: false });
+    Object.defineProperty(w, "__TAURI_INTERNALS__", { value: Object.freeze({ invoke: () => 1 }), configurable: false });
+    const channel = { postMessage: () => sent++ };
+    w.chrome.webview = channel;
+    const captured = channel; // a reference an injected helper may hold
+    const r = scrubIpc(w);
+    expect(r.live.sort()).toEqual(["__TAURI_INTERNALS__", "ipc"]);
+    expect(r.removed).toEqual(["chrome.webview"]);
+    expect(r.transports).toEqual([]);
+    expect(r.detached).toEqual([]);
+    expect(dead(captured.postMessage)).toBe(true);
+    expect(liveIsInert({ ...r, ipcFetchBlocked: true })).toBe(true);
+    expect(liveIsInert({ ...r, ipcFetchBlocked: false })).toBe(false);
+    w.ipc.postMessage("x");
+    expect(sent).toBe(0);
+  });
+
+  it("is not inert while a removed channel still works through a captured reference", () => {
+    const w: any = { chrome: {} };
+    Object.defineProperty(w, "ipc", { value: Object.freeze({ postMessage: () => 1 }), configurable: false });
+    w.chrome.webview = Object.freeze({ postMessage: () => 1 });
+    const r = scrubIpc(w);
+    expect(r.removed).toEqual(["chrome.webview"]);
+    expect(r.detached).toEqual(["chrome.webview"]);
+    expect(liveIsInert({ ...r, ipcFetchBlocked: true })).toBe(false);
   });
 
   it("removes what it can and leaves shared prototypes alone", () => {

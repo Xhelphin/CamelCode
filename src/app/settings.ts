@@ -33,6 +33,8 @@ export interface Settings {
   "cgi.serverPort": number;
   "cgi.docroot": string;
   "plugins.disabled": string[];
+  "network.insecureTls": boolean;
+  "updates.checkOnStartup": boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -68,6 +70,8 @@ export const DEFAULT_SETTINGS: Settings = {
   "cgi.serverPort": 8080,
   "cgi.docroot": "",
   "plugins.disabled": [],
+  "network.insecureTls": false,
+  "updates.checkOnStartup": true,
 };
 
 export type SettingKey = keyof Settings;
@@ -134,8 +138,26 @@ export const SETTINGS_SECTIONS: { title: string; items: SettingMeta[] }[] = [
       { key: "terminal.shell", label: "Terminal shell", description: "Empty = system default ($SHELL / COMSPEC).", type: "string" },
     ],
   },
+  {
+    title: "Network",
+    items: [
+      {
+        key: "network.insecureTls",
+        label: "Disable TLS certificate verification",
+        description:
+          "CamelCode already trusts certificates installed on this computer, which covers most company proxies. Turn this on only for a proxy whose certificate isn't installed. Applies to every web request CamelCode makes, including plugins'. Anyone between you and the server can then read and change the traffic: only turn this on if you need it. Global only; projects can't override it.",
+        type: "boolean",
+      },
+      { key: "updates.checkOnStartup", label: "Check for updates when CamelCode starts", description: "You are asked before anything is downloaded. Help → Check for Updates… checks at any time.", type: "boolean" },
+    ],
+  },
 ];
 
+/** Settings a project file must never change (the backend reads them from the global file). */
+export const GLOBAL_ONLY: SettingKey[] = ["network.insecureTls"];
+
 export function mergeSettings(global: Partial<Settings>, project: Partial<Settings>): Settings {
-  return { ...DEFAULT_SETTINGS, ...global, ...project };
+  const p: Partial<Settings> = { ...project };
+  for (const k of GLOBAL_ONLY) delete p[k];
+  return { ...DEFAULT_SETTINGS, ...global, ...p };
 }

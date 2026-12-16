@@ -18,6 +18,20 @@ export interface IpcReport {
   live: string[];
   /** Message channels to the native side (WebView2 / WebKit) that are still callable. */
   transports: string[];
+  /**
+   * Channels removed from the window whose functions could not be stubbed: an injected
+   * helper may still hold a reference to one, so `live` objects are only harmless without these.
+   */
+  detached: string[];
+}
+
+/**
+ * Objects in `live` are harmless when every way they could reach the native side is dead:
+ * no message channel is reachable or detached-but-callable, and the CSP refuses the IPC
+ * endpoint. They are plain JS in the frame's own realm; with no channel left they can't send.
+ */
+export function liveIsInert(c: { transports?: string[]; detached?: string[]; ipcFetchBlocked?: boolean }): boolean {
+  return !c.transports?.length && !c.detached?.length && !!c.ipcFetchBlocked;
 }
 
 /**
@@ -29,7 +43,7 @@ export interface IpcReport {
  */
 export function scrubIpc(target?: any): IpcReport {
   const w: any = target || window;
-  const report: IpcReport = { removed: [], neutralised: [], live: [], transports: [] };
+  const report: IpcReport = { removed: [], neutralised: [], live: [], transports: [], detached: [] };
   const STUB = function camelcodeIpcDisabled() {
     throw new Error("IPC is not available to plugins");
   };
@@ -125,6 +139,13 @@ export function scrubIpc(target?: any): IpcReport {
       present = false;
     }
     if (!present) return;
+    // A native channel is stubbed before it is removed, so a reference an injected helper
+    // captured earlier is dead too (each frame has its own copy of these objects).
+    let channelDead = false;
+    if (list === "transports") {
+      const v0 = get(holder, name);
+      channelDead = typeof v0 !== "function" && neuter(v0, 3, new Set());
+    }
     try {
       delete holder[name];
     } catch (e) {
@@ -138,9 +159,10 @@ export function scrubIpc(target?: any): IpcReport {
     const v = get(holder, name);
     if (v == null) {
       report.removed.push(label);
+      if (list === "transports" && !channelDead) report.detached.push(label);
       return;
     }
-    if (typeof v !== "function" && neuter(v, 3, new Set())) report.neutralised.push(label);
+    if (channelDead || (typeof v !== "function" && neuter(v, 3, new Set()))) report.neutralised.push(label);
     else report[list].push(label);
   };
   const names = ["__TAURI_INTERNALS__", "__TAURI__", "__TAURI_IPC__", "__TAURI_METADATA__", "__TAURI_POST_MESSAGE__", "ipc"];
@@ -186,7 +208,12 @@ function probeIpcFetch(): Promise<boolean> {
 }
 
 /** Runs first inside a plugin frame. Self-contained (serialised into the srcdoc). */
-function frameBoot(runtime: (port: any, mode: string, scope: any) => void, scrub: () => IpcReport, probeIpc: () => Promise<boolean>) {
+function frameBoot(
+  runtime: (port: any, mode: string, scope: any) => void,
+  scrub: () => IpcReport,
+  probeIpc: () => Promise<boolean>,
+  inert: (c: { transports?: string[]; detached?: string[]; ipcFetchBlocked?: boolean }) => boolean,
+) {
   const ipc = scrub();
   const ipcFetch = probeIpc();
   let parentBlocked = false;
@@ -204,10 +231,10 @@ function frameBoot(runtime: (port: any, mode: string, scope: any) => void, scrub
       port.postMessage({ t: "frame", info: { ...ipc, ipcFetchBlocked, parentBlocked } });
       // A sandbox the host will refuse must not start any plugin code at all.
       if (ipc.transports.length || !ipcFetchBlocked || !parentBlocked) return;
-      boot(port);
+      boot(port, inert({ ...ipc, ipcFetchBlocked }));
     });
   });
-  function boot(port: MessagePort) {
+  function boot(port: MessagePort, liveInert: boolean) {
     const runInFrame = () => runtime(port, "frame", window);
     // Prefer a Worker so a busy plugin can't freeze the IDE, but only if the Worker is also
     // under the CSP (probe: a data: fetch must fail inside it).
@@ -240,7 +267,7 @@ function frameBoot(runtime: (port: any, mode: string, scope: any) => void, scrub
       }
     };
     function decideNoWorker() {
-      if (ipc.live.length) port.postMessage({ t: "ready", mode: "frame", checks: { fetchBlocked: true, liveInFrame: ipc.live } });
+      if (ipc.live.length && !liveInert) port.postMessage({ t: "ready", mode: "frame", checks: { fetchBlocked: true, liveInFrame: ipc.live } });
       else runInFrame();
     }
     probe.onmessage = (m) => decide(m.data === "blocked");
@@ -254,7 +281,11 @@ function frameBoot(runtime: (port: any, mode: string, scope: any) => void, scrub
  * The plugin's scripts arrive inert (type="text/x-camelcode", see panelSrcdoc) and only run
  * once this frame has passed the same isolation check as plugin sandboxes.
  */
-function panelBridge(scrub: () => IpcReport, probeIpc: () => Promise<boolean>) {
+function panelBridge(
+  scrub: () => IpcReport,
+  probeIpc: () => Promise<boolean>,
+  inert: (c: { transports?: string[]; detached?: string[]; ipcFetchBlocked?: boolean }) => boolean,
+) {
   const ipc = scrub();
   let parentBlocked = false;
   try {
@@ -283,7 +314,8 @@ function panelBridge(scrub: () => IpcReport, probeIpc: () => Promise<boolean>) {
   const verdict = Promise.all([check, domReady]).then(([c]) => {
     const problems: string[] = [];
     if (c.transports.length) problems.push("native message channel reachable: " + c.transports.join(", "));
-    if (c.live.length) problems.push("IPC objects could not be disabled: " + c.live.join(", "));
+    // Helpers that can't be stubbed are only a problem while a channel they could use survives.
+    if (c.live.length && !inert(c)) problems.push("IPC objects could not be disabled: " + c.live.join(", "));
     if (!c.ipcFetchBlocked) problems.push("requests to the IPC endpoint are not blocked");
     if (!c.parentBlocked) problems.push("the panel can access the IDE window");
     if (problems.length) {
@@ -340,7 +372,7 @@ const esc = (s: string) => s.replace(/<\/script/gi, "<\\/script");
 const IMPORT_SHIM = "window.__camelImport=function(u){return import(u)};";
 
 export function sandboxSrcdoc(): string {
-  const boot = `(${frameBoot.toString()})(${sandboxRuntime.toString()}, ${scrubIpc.toString()}, ${probeIpcFetch.toString()});`;
+  const boot = `(${frameBoot.toString()})(${sandboxRuntime.toString()}, ${scrubIpc.toString()}, ${probeIpcFetch.toString()}, ${liveIsInert.toString()});`;
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}"><script>${IMPORT_SHIM}${esc(boot)}</script></head><body></body></html>`;
 }
 
@@ -366,7 +398,7 @@ export function panelSrcdoc(pluginHtml: string, vars: Record<string, string>): s
     .replace(/<head[^>]*>/i, "")
     .replace(/<\/head>/i, "")
     .replace(/<meta[^>]+http-equiv[^>]*>/gi, "");
-  const bridge = `(${panelBridge.toString()})(${scrubIpc.toString()}, ${probeIpcFetch.toString()});`;
+  const bridge = `(${panelBridge.toString()})(${scrubIpc.toString()}, ${probeIpcFetch.toString()}, ${liveIsInert.toString()});`;
   return (
     `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PANEL_CSP}">` +
     `<style>:root{${rootVars}}html,body{margin:0;background:var(--c-panel-background);color:var(--c-foreground);font-family:var(--ui-font);font-size:var(--ui-font-size,13px)}a{color:var(--c-accent)}</style>` +

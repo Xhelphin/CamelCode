@@ -1,6 +1,6 @@
 [package]
 name = "camelcode"
-version = "1.0.0"
+version = "1.1.0"
 description = "CamelCode - a lightweight Perl IDE"
 authors = ["CamelCode contributors"]
 edition = "2021"
@@ -30,7 +30,11 @@ which = "7"
 once_cell = "1"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 ureq = "2"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls-native-certs = "0.8"
+webpki-roots = "0.26"
 url = "2"
+tauri-plugin-updater = "2.14"  # pinned to a minor: updater.rs uses configure_client (reqwest)
 
 [dev-dependencies]
 tempfile = "3"

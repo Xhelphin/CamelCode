@@ -425,13 +425,12 @@ pub struct HttpResponse {
     pub body: String,
 }
 
-pub fn http(req: &HttpRequest) -> Result<HttpResponse, String> {
+pub fn http(req: &HttpRequest, insecure_tls: bool) -> Result<HttpResponse, String> {
     let url = check_url(&req.url, &req.allowed_hosts)?;
-    let agent = ureq::AgentBuilder::new()
+    let agent = crate::net::agent_builder(insecure_tls)
         .timeout(std::time::Duration::from_secs(20))
         // Redirects could lead to hosts the plugin did not declare: hand them back instead.
         .redirects(0)
-        .try_proxy_from_env(true)
         .user_agent("CamelCode-plugin")
         .build();
     let method = req.method.clone().unwrap_or_else(|| "GET".into()).to_ascii_uppercase();
@@ -501,8 +500,9 @@ pub fn plugin_fs(req: FsRequest) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn plugin_http(req: HttpRequest) -> Result<HttpResponse, String> {
-    tauri::async_runtime::spawn_blocking(move || http(&req)).await.map_err(err)?
+pub async fn plugin_http(app: AppHandle, req: HttpRequest) -> Result<HttpResponse, String> {
+    let insecure = crate::net::insecure_tls(&app);
+    tauri::async_runtime::spawn_blocking(move || http(&req, insecure)).await.map_err(err)?
 }
 
 #[cfg(test)]
